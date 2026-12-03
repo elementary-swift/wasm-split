@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lazy Demo</title>
+  <!-- Root-absolute URLs: every page URL (/guide, /board/…) serves this file, so relative URLs would break. -->
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app"></div>
+  <ol id="downloads" reversed></ol>
+  <!-- The package's JS (built with --wasi-runtime uwasi) imports uwasi by package name; npm install puts it here. -->
+  <script type="importmap">
+    { "imports": { "uwasi": "/node_modules/uwasi/lib/esm/index.js" } }
+  </script>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

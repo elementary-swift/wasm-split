@@ -1,0 +1,16 @@
+{
+  "name": "lazy-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./build.sh",
+    "test": "node test.mjs",
+    "serve": "serve -l 8765"
+  },
+  "devDependencies": {
+    "serve": "^14.2.8"
+  },
+  "dependencies": {
+    "uwasi": "^1.6.0"
+  }
+}
