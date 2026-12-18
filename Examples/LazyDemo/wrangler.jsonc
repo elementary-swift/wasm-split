@@ -1,0 +1,10 @@
+// Deploys dist/ (`npm run build`) as static assets on Cloudflare Workers: `npm run deploy`.
+{
+  "name": "wasm-split-demo",
+  "compatibility_date": "2026-12-18",
+  "assets": {
+    "directory": "./dist",
+    // Page URLs like /guide get index.html.
+    "not_found_handling": "single-page-application"
+  }
+}

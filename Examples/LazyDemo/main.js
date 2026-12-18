@@ -8,7 +8,8 @@ new PerformanceObserver((entries) => {
   for (const entry of entries.getEntries()) {
     const file = new URL(entry.name).pathname.split("/").pop();
     if (!file.endsWith(".wasm")) continue;
-    const text = `${file}  ${kb(entry.decodedBodySize)}  ${entry.duration.toFixed(0)} ms`;
+    // The size over the wire: compressed, if the server compresses.
+    const text = `${file}  ${kb(entry.encodedBodySize)}  ${entry.duration.toFixed(0)} ms`;
     log.prepend(Object.assign(document.createElement("li"), { textContent: text }));
   }
 }).observe({ type: "resource", buffered: true });
