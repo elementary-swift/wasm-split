@@ -64,7 +64,7 @@ enum GuideContent {
             @WasmSplit(as: AnyView.self)
             @View struct GuidePage {
                 let chapters: [Chapter]
-                init() { chapters = GuideContent.parse() }
+                init() { chapters = GuideContent.chapters.map(Chapter.init) }
                 var body: some View { ... }
             }
             ```
@@ -95,7 +95,7 @@ enum GuideContent {
             1. `swift package js -c release --no-optimize`: `wasm-opt` would drop the relocations.
             2. `swift package wasm-split`: splits the wasm, runs `wasm-opt -Os` on **every** output, and wraps `instantiate.js`.
 
-            The page keeps calling the package's usual `init()`.
+            The page keeps calling the package's usual `init()`. This site is built with Vite: vite-plugin-swift-wasm runs step 1 (with its `wasm-opt` turned off), a small plugin runs step 2, and Vite emits every split file as a hashed asset.
 
             ```swift
             linkerSettings: [
@@ -103,7 +103,7 @@ enum GuideContent {
             ]
             ```
 
-            For debug builds, `swift package wasm-split --no-split` writes the same JavaScript for an unsplit module, so nothing changes between configurations.
+            For debug builds, `swift package wasm-split --no-split` writes the same JavaScript for an unsplit module, so nothing changes between configurations. The Vite dev server uses it for its full Swift debug builds.
             """
         ),
         (
@@ -139,7 +139,7 @@ enum GuideContent {
 
             ---
 
-            See the *README* for the CLI options and `--explain`, which prints why a function stayed in main.
+            See the [README](https://github.com/elementary-swift/wasm-split) for the CLI options and `--explain`, which prints why a function stayed in main.
             """
         ),
     ]
