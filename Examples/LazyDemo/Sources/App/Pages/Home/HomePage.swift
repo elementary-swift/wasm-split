@@ -36,11 +36,5 @@ struct HomePage {
                 }
             }
         }
-        p(.class("muted")) {
-            "Open "
-            // A full page load, not a router navigation: main.js picks the build at startup.
-            a(.href("?nosplit"), .custom(name: "data-router-ignore", value: "")) { "?nosplit" }
-            " for the same app as a single module, to compare."
-        }
     }
 }
