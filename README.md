@@ -98,7 +98,7 @@ case .analytics: LazyPage($AnalyticsPage(orderCount: 8_000, seed: 2026))
 **Shared code** (reached by `k` of `n` modules) is placed by size:
 1. into main if ≤ 2% of main × `k/n` and all its callees are in main (`--main-share`);
 2. else copied into each user if `size × (k − 1)` ≤ 64 KB (`--copy-limit`): first visits don't grow;
-3. else its own file, loaded before its users.
+3. else its own file, downloaded alongside its users and instantiated before them.
 
 ## Demo
 
@@ -122,7 +122,7 @@ wasm-split package <PackageToJS output> <dir> [--no-split] [--no-optimize]   # w
 wasm-split split App.wasm out/ [--verbose] [--explain fn] [--main-share 2%] [--copy-limit 64K] [--no-split]
 ```
 
-`split` writes `App.wasm`, `App.<module>.wasm`, `App.chunk<N>.wasm`, `wasm-split.js` and its manifest. Run `wasm-opt`
+`split` writes `App.wasm`, `App.<module>.wasm`, `App.chunk<N>.wasm`, `wasm-split.js`, its manifest and types. Run `wasm-opt`
 after splitting, never before (it drops the relocations). Without PackageToJS:
 
 ```js
@@ -131,6 +131,7 @@ import { split } from "./wasm-split.js";
 await split.load("SettingsPage");
 split.prefetch("SettingsPage");
 split.files("SettingsPage");          // load order, e.g. for preload hints
+split.configure({ fetchModule });     // e.g. to log downloads; before the first load
 ```
 
 ## Limitations
@@ -143,13 +144,54 @@ split.files("SettingsPage");          // load order, e.g. for preload hints
 
 ## Future integrations
 
-**JavaScriptKit / PackageToJS** (removes the wrapping):
-1. `init()` forwards `addToCoreImports` / `instrumentInstance`.
-2. Targets contribute instantiate hooks as JS snippets; the hook context gets `module` and `resolveAsset(file)`. The
-   loader ships with the `WasmSplit` target; the tool writes only the manifest.
-3. The manifest becomes a `wasm-split` custom section in main, so unsplit builds need no tool and `--no-split` goes.
-4. `swift package js --split` adds `--emit-relocs` and splits before `wasm-opt`, replacing `swift package wasm-split`.
-5. Vite plugin: `split: true`.
+**JavaScriptKit / PackageToJS:** target-contributed instantiate hooks (below). The loader ships with the `WasmSplit`
+target, so nothing wraps `instantiate.js`, and unsplit builds run without the tool. The pipeline stays
+`swift package js --no-optimize` + `swift package wasm-split`; the tool only writes `.wasm` files and the manifest.
+
+<details>
+<summary>Target-contributed instantiate hooks</summary>
+
+A target names one JS module with PackageToJS's existing `instantiate()` hooks in its `bridge-js.config.json`:
+
+```json
+{ "instantiateHooks": "JavaScript/hooks.js" }
+```
+
+```js
+// Sources/WasmSplit/JavaScript/hooks.js
+export function addToCoreImports(imports, context) { … }
+export function instrumentInstance(instance, context) { … }
+```
+
+PackageToJS collects these from the product's dependency closure (as it does for BridgeJS skeletons), copies them
+into the output, and calls them in `_instantiate` before the caller's own hooks:
+
+```js
+import * as hooks0 from "./bridge-js-modules/WasmSplit/JavaScript/hooks.js";
+const targetHooks = [hooks0];
+// …
+for (const h of targetHooks) h.addToCoreImports?.(importObject, importsContext);
+options.addToCoreImports?.(importObject, importsContext);
+// … instantiate …
+for (const h of targetHooks) instance = h.instrumentInstance?.(instance, { _swift: swift }) ?? instance;
+instance = options.instrumentInstance?.(instance, { _swift: swift }) ?? instance;
+```
+
+Same hook types and contexts as `InstantiateOptions`; `instantiateForThread` gets them too.
+
+For wasm-split:
+- `wasm-split.js` is `WasmSplit`'s hooks module, next to a stub `wasm-split-manifest.js` (`export default null`).
+- `__wasm_split` is a `Proxy` that makes forwarders on demand, so no import list is needed up front.
+- Stub manifest: the build is unsplit, every import forwards to main, `load` resolves at once. Plain
+  `swift package js` builds and tests run as they are.
+- Split build: the tool writes the `.wasm` files and overwrites the stub with the real manifest, whose
+  `new URL("../…/App.X.wasm", import.meta.url)` literals let bundlers find the split files.
+
+**Alternative considered:** the manifest as a custom section in main, read via `WebAssembly.Module.customSections`.
+Bundlers only find assets through `new URL(…, import.meta.url)` literals in JS, so the file names must be in JS
+anyway; a section would duplicate them.
+
+</details>
 
 **ElementaryUI:** an async-content view (placeholder, content, failure with retry) in core, replacing the demo's
 `LazyPage`.

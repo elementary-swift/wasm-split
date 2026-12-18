@@ -35,6 +35,7 @@ function once(cache, key, create) {
 /** A split point's import (main calls it) or export (its unit defines it). */
 const splitPointName = (module, kind, hash) => `__wasm_split_00${module}00_${kind}_${hash}`;
 
+/** A separate loader with its own state, e.g. for tests; `split` below is the one `instantiate()` uses. */
 export function createSplitLoader() {
   let fetchModule = defaultFetchModule;
   /** Everything split units may import: main's and loaded chunks' `__ws_*` exports. */

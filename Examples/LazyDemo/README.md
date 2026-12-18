@@ -47,8 +47,8 @@ MainLayout {
 
 Main never names a page's own type, only `$GuidePage`, the macro's generated split point. So nothing in main reaches
 the page's code, and `wasm-split` moves it out, together with everything ElementaryUI specializes for it. Requiring
-`AnyView` makes a missing erasure a type error. A normal view works in a case just as well. The tab bar prefetches on
-hover with `route.module.prefetch()` (`AppRoute.module`, next to the tab titles).
+`AnyView` makes a missing erasure a type error. A normal view works in a case just as well. With "Prefetch on hover"
+checked, the tab bar prefetches with `route.module.prefetch()` (`AppRoute.module`, next to the tab titles).
 
 ## Files
 
@@ -56,7 +56,7 @@ hover with `route.module.prefetch()` (`AppRoute.module`, next to the tab titles)
 Sources/App/                  everything outside Pages/ and Shared/ stays in App.wasm, loaded at startup
 ├── LazyDemo.swift            @main: mounts AppView
 ├── AppView.swift             MainLayout + RouteReader: route → LazyPage($Page(…))
-├── MainLayout.swift          tab bar (RouterAnchor tabs, prefetch on hover) above the page
+├── MainLayout.swift          tab bar (RouterAnchor tabs, optional prefetch on hover) above the page
 ├── Routes.swift              the URLs, tab titles and each page's module
 ├── LazyPage.swift            a page from a split module: made in body once loaded, else a spinner or retry
 ├── Pages/                    one split module per folder, named after its @WasmSplit view
@@ -72,8 +72,8 @@ Sources/App/                  everything outside Pages/ and Shared/ stays in App
 
 Each page folder starts with its `@WasmSplit` view (`GuidePage.swift`, …); the other files are what that view
 uses. Folders don't decide what goes where: `wasm-split` follows the calls from each split point. `Shared/` code ends
-up copied into each page or in one shared chunk, depending on its size (see `./build.sh` output), so each page
-downloads 2 files, in parallel.
+up copied into each page or in one shared chunk, depending on its size (see `./build.sh` output), so most pages
+download 2 files, in parallel.
 
 ## Build
 

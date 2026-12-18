@@ -22,7 +22,7 @@ extension AppRoute {
         }
     }
 
-    /// The module of the route's page, to prefetch on hover and to list on the overview.
+    /// The module of the route's page, to prefetch on hover (if enabled) and to list on the overview.
     var module: WasmSplitModule {
         switch self {
         case .home: $HomePage.module

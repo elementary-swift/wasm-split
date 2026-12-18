@@ -39,7 +39,7 @@ public struct SplitPlan: Sendable {
     public enum UnitKind: Sendable, Equatable {
         case main
         case module(String)
-        /// Code shared by several split modules; loaded before any of them.
+        /// Code shared by several split modules; instantiated before any of them.
         case chunk([String])
     }
 

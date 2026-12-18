@@ -48,7 +48,7 @@ enum GuideContent {
 
             ## Chunks
 
-            Code reached by several split modules goes into a shared chunk, which loads before any of them. On this site, the components shared by the pages (search field, stat cards, formatting) live in such a chunk.
+            Code reached by several split modules goes into main if it is small, is copied into each of them if that costs little, and otherwise into a shared chunk: downloaded alongside them, instantiated before them. On this site, the components shared by the pages (search field, stat cards, formatting) live in such a chunk.
             """
         ),
         (
@@ -111,13 +111,13 @@ enum GuideContent {
             """
             # Loading and errors
 
-            The loader fetches a module's chunks first, then the module itself. Concurrent calls share one download, and a failed download can be retried.
+            The loader downloads a module and its chunks in parallel, then instantiates the chunks first. Concurrent calls share one download, and a failed download can be retried.
 
             - `make()` and `call` throw a failed download as `WasmSplitLoadError` (`call` on a throwing declaration: either error). `callIfAvailable` keeps the declaration's own signature.
             - `makeIfAvailable()` and `callIfAvailable` return `nil` until the module is loaded, so there is no way to call into a missing module.
             - On platforms other than wasm, `$GuidePage` calls the declaration directly.
 
-            Call `split.configure({ fetchModule })` from `wasm-split.js` to log downloads or add caching. `$GuidePage.prefetch()` (or `route.module.prefetch()`) downloads a module without running it, e.g. on hover.
+            Call `split.configure({ fetchModule })` from `wasm-split.js` to log downloads or add caching. `$GuidePage.prefetch()` (or `route.module.prefetch()`) downloads and compiles a module without running it, e.g. on hover.
 
             | Event | What happens |
             | --- | --- |

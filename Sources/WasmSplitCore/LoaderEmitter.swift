@@ -117,6 +117,7 @@ enum LoaderEmitter {
               configure(options: SplitLoaderOptions): void;
             }
 
+            /** A separate loader with its own state, e.g. for tests; `split` is the one `instantiate()` uses. */
             export function createSplitLoader(): SplitLoader;
 
             /** The loader `wasm-split package` plugs into PackageToJS's instantiate(). */
