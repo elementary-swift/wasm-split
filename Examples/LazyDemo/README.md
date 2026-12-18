@@ -10,6 +10,7 @@ npm run dev        # full Swift debug build, unsplit, rebuilds on save
 npm run build      # Embedded Swift, split, into dist/; needs the Embedded wasm Swift SDK and wasm-opt
 npm test           # validates the outputs and load orders, prints download sizes
 npm run preview    # serves dist/
+npm run deploy     # uploads dist/ to Cloudflare Workers (wrangler.jsonc); CI does this on main
 ```
 
 The list at the bottom of the page shows each download.
@@ -88,4 +89,4 @@ the import at the split copy. Vite turns every split file into a hashed asset, l
 same loader runs with every page in `App.wasm`. Restart it after adding or removing a `@WasmSplit` declaration.
 
 Page URLs like `/guide` serve `index.html`, as in most SPA setups: Vite does this in dev and preview, and a static host
-needs the same fallback (e.g. Cloudflare's `not_found_handling: "single-page-application"`).
+needs the same fallback (here, [`wrangler.jsonc`](wrangler.jsonc) sets Cloudflare's `not_found_handling: "single-page-application"`).
