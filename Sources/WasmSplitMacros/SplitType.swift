@@ -94,7 +94,8 @@ struct SplitType {
             if let initializerAvailability, available != initializerAvailability {
                 throw MacroError(
                     initializer,
-                    "@WasmSplit needs the same @available on every split initializer; mark this one @WasmSplitIgnored, or move the attribute to the type")
+                    "@WasmSplit needs the same @available on every split initializer; mark this one @WasmSplitIgnored, or move the attribute to the type"
+                )
             }
             initializerAvailability = available
 
@@ -106,9 +107,14 @@ struct SplitType {
                 if let erased { isFailable ? "(\(make)).map { \(erased)($0) }" : "\(erased)(\(make))" } else { make }
             entries.append(
                 SplitPointCode.Entry(
-                    parameters: parameters, isAsync: effects.isAsync, throwsClause: effects.throwsClause,
-                    resultType: (erased ?? typeName) + (isFailable ? "?" : ""), access: SplitPointCode.modifier(rank: rank),
-                    call: call))
+                    parameters: parameters,
+                    isAsync: effects.isAsync,
+                    throwsClause: effects.throwsClause,
+                    resultType: (erased ?? typeName) + (isFailable ? "?" : ""),
+                    access: SplitPointCode.modifier(rank: rank),
+                    call: call
+                )
+            )
         }
         guard !entries.isEmpty else {
             throw MacroError(name, "@WasmSplit needs an initializer declared in the type's body (memberwise initializers aren't split)")

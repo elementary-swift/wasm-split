@@ -17,7 +17,11 @@ enum SectionID {
 }
 
 enum ExternalKind: UInt8 {
-    case function = 0, table = 1, memory = 2, global = 3, tag = 4
+    case function = 0
+    case table = 1
+    case memory = 2
+    case global = 3
+    case tag = 4
 }
 
 struct Section {
@@ -44,7 +48,12 @@ struct Export {
 }
 
 enum SymbolKind: UInt8 {
-    case function = 0, data = 1, global = 2, section = 3, tag = 4, table = 5
+    case function = 0
+    case data = 1
+    case global = 2
+    case section = 3
+    case tag = 4
+    case table = 5
 }
 
 struct Symbol {
@@ -99,8 +108,8 @@ enum RelocationType: UInt8 {
     var hasAddend: Bool {
         switch self {
         case .memoryAddrLEB, .memoryAddrSLEB, .memoryAddrI32, .functionOffsetI32, .sectionOffsetI32,
-             .memoryAddrRelSLEB, .memoryAddrLEB64, .memoryAddrSLEB64, .memoryAddrI64, .memoryAddrRelSLEB64,
-             .memoryAddrTLSSLEB, .functionOffsetI64, .memoryAddrLocRelI32, .memoryAddrTLSSLEB64:
+            .memoryAddrRelSLEB, .memoryAddrLEB64, .memoryAddrSLEB64, .memoryAddrI64, .memoryAddrRelSLEB64,
+            .memoryAddrTLSSLEB, .functionOffsetI64, .memoryAddrLocRelI32, .memoryAddrTLSSLEB64:
             true
         default:
             false
@@ -174,8 +183,10 @@ public struct WasmModule: ~Copyable {
             sectionStart = parser.offset
             if case .header = payload { continue }
             var section = Section(
-                id: bytes[whole.lowerBound], whole: whole,
-                contents: Self.skipLEB(in: bytes, at: whole.lowerBound + 1)..<whole.upperBound)
+                id: bytes[whole.lowerBound],
+                whole: whole,
+                contents: Self.skipLEB(in: bytes, at: whole.lowerBound + 1)..<whole.upperBound
+            )
             switch payload {
             case .customSection(let custom):
                 section.customName = custom.name

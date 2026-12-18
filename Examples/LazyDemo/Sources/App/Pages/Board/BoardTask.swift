@@ -57,9 +57,14 @@ struct BoardTask {
         var rng = SplitMix64(seed: 7)
         return titles.enumerated().map { index, title in
             BoardTask(
-                id: index + 1, title: title, tag: tags[Int(rng.next() % UInt64(tags.count))],
-                stage: Stage(rawValue: Int(rng.next() % 4))!, priority: Priority(rawValue: Int(rng.next() % 3))!,
-                estimate: 1 + Int(rng.next() % 8), starred: rng.next() % 5 == 0)
+                id: index + 1,
+                title: title,
+                tag: tags[Int(rng.next() % UInt64(tags.count))],
+                stage: Stage(rawValue: Int(rng.next() % 4))!,
+                priority: Priority(rawValue: Int(rng.next() % 3))!,
+                estimate: 1 + Int(rng.next() % 8),
+                starred: rng.next() % 5 == 0
+            )
         }
     }
 }

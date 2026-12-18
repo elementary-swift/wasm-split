@@ -13,10 +13,13 @@ private let macros: [String: MacroSpec] = [
 
 private func expect(_ source: String, expandsTo expected: String, sourceLocation: Testing.SourceLocation = #_sourceLocation) {
     assertMacroExpansion(
-        source, expandedSource: expected, macroSpecs: macros,
+        source,
+        expandedSource: expected,
+        macroSpecs: macros,
         failureHandler: { failure in
             Issue.record(Comment(rawValue: failure.message), sourceLocation: sourceLocation)
-        })
+        }
+    )
 }
 
 private func hash(_ type: String) -> String {
@@ -35,74 +38,75 @@ private func hash(_ type: String) -> String {
             }
             """,
             expandsTo: """
-            struct Settings {
-                init(user: User) {}
-                init() {}
-            }
-
-            #if arch(wasm32)
-            @_expose(wasm, "__wasm_split_00Settings00_export_\(h)")
-            @_cdecl("__wasm_split_00Settings00_export_\(h)")
-            func _wasmSplitExport_Settings(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {
-                switch _wsSelector {
-                case 0:
-                    let user: User = _wasmSplitTakeArguments(_wsArguments)
-                    let _wsValue: Settings = Settings(user: user)
-                    _wasmSplitStoreResult(_wsValue, _wsResult)
-                default:
-                    fatalError("wasm-split: unknown entry")
-                }
-            }
-
-            @_extern(wasm, module: "__wasm_split", name: "__wasm_split_00Settings00_import_\(h)")
-            fileprivate func _wasmSplitImport_Settings(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer)
-            #endif
-
-            struct $Settings: nonisolated WasmSplitPoint, WasmSplitLazy {
-                nonisolated static var module: WasmSplitModule {
-                    WasmSplitModule(_macroName: "Settings")
+                struct Settings {
+                    init(user: User) {}
+                    init() {}
                 }
 
-                static func call(user: User) async throws(WasmSplitLoadError) -> Settings {
-                    try await Self.module.load()
-                    return _wsCall0(user: user)
-                }
-
-                static func callIfAvailable(user: User) -> Settings? {
-                    guard Self.module.isLoaded else {
-                        return nil
-                    }
-                    return _wsCall0(user: user)
-                }
-
-                private static func _wsCall0(user: User) -> Settings {
-                    #if arch(wasm32)
-                    return _wasmSplitCall(user) {
-                        _wasmSplitImport_Settings(0, $0, $1)
-                    } as Settings
-                    #else
-                    return Settings(user: user)
-                    #endif
-                }
-
-                private enum _WsArguments {
-                    case e0(User)
-                }
-
-                private let _wsArguments: _WsArguments
-
-                init(user: User) {
-                    _wsArguments = .e0(user)
-                }
-
-                func makeIfAvailable() -> Settings? {
-                    switch _wsArguments {
-                    case let .e0(user):
-                        return Self.callIfAvailable(user: user)
+                #if arch(wasm32)
+                @_expose(wasm, "__wasm_split_00Settings00_export_\(h)")
+                @_cdecl("__wasm_split_00Settings00_export_\(h)")
+                func _wasmSplitExport_Settings(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {
+                    switch _wsSelector {
+                    case 0:
+                        let user: User = _wasmSplitTakeArguments(_wsArguments)
+                        let _wsValue: Settings = Settings(user: user)
+                        _wasmSplitStoreResult(_wsValue, _wsResult)
+                    default:
+                        fatalError("wasm-split: unknown entry")
                     }
                 }
-            }
-            """)
+
+                @_extern(wasm, module: "__wasm_split", name: "__wasm_split_00Settings00_import_\(h)")
+                fileprivate func _wasmSplitImport_Settings(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer)
+                #endif
+
+                struct $Settings: nonisolated WasmSplitPoint, WasmSplitLazy {
+                    nonisolated static var module: WasmSplitModule {
+                        WasmSplitModule(_macroName: "Settings")
+                    }
+
+                    static func call(user: User) async throws(WasmSplitLoadError) -> Settings {
+                        try await Self.module.load()
+                        return _wsCall0(user: user)
+                    }
+
+                    static func callIfAvailable(user: User) -> Settings? {
+                        guard Self.module.isLoaded else {
+                            return nil
+                        }
+                        return _wsCall0(user: user)
+                    }
+
+                    private static func _wsCall0(user: User) -> Settings {
+                        #if arch(wasm32)
+                        return _wasmSplitCall(user) {
+                            _wasmSplitImport_Settings(0, $0, $1)
+                        } as Settings
+                        #else
+                        return Settings(user: user)
+                        #endif
+                    }
+
+                    private enum _WsArguments {
+                        case e0(User)
+                    }
+
+                    private let _wsArguments: _WsArguments
+
+                    init(user: User) {
+                        _wsArguments = .e0(user)
+                    }
+
+                    func makeIfAvailable() -> Settings? {
+                        switch _wsArguments {
+                        case let .e0(user):
+                            return Self.callIfAvailable(user: user)
+                        }
+                    }
+                }
+                """
+        )
     }
 
     @Test func handlesAccessDefaultsFailableAndAsyncInitializers() {
@@ -114,7 +118,8 @@ private func hash(_ type: String) -> String {
                 init?(name: String) {}
                 init(url: URL) async throws(LoadError) {}
             }
-            """)
+            """
+        )
         for line in [
             // Selector cases in declaration order; a failable init maps its optional result.
             "let _wsValue: AnyView = AnyView(Page(seed: seed, title: title))",
@@ -145,37 +150,57 @@ private func hash(_ type: String) -> String {
 
     @Test func rejectsUnsupportedDeclarations() {
         #expect(diagnose("@WasmSplit struct S { init(a: Int) async throws {} }").isEmpty)
-        #expect(diagnose("@WasmSplit struct S { init(a: Int) rethrows {} }").map(\.message) == [
-            "@WasmSplit does not support 'rethrows'"
-        ])
-        #expect(diagnose("@WasmSplit struct S {}").map(\.message) == [
-            "@WasmSplit needs an initializer declared in the type's body (memberwise initializers aren't split)"
-        ])
+        #expect(
+            diagnose("@WasmSplit struct S { init(a: Int) rethrows {} }").map(\.message) == [
+                "@WasmSplit does not support 'rethrows'"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit struct S {}").map(\.message) == [
+                "@WasmSplit needs an initializer declared in the type's body (memberwise initializers aren't split)"
+            ]
+        )
         #expect(diagnose("@WasmSplit class C { init() {} }").map(\.message) == ["@WasmSplit requires a final class"])
-        #expect(diagnose("@WasmSplit enum E { case a }").map(\.message) == [
-            "@WasmSplit can only be applied to a function with a body, a struct or a final class"
-        ])
-        #expect(diagnose("@WasmSplit struct S<T> { init() {} }").map(\.message) == [
-            "@WasmSplit does not support generic types"
-        ])
-        #expect(diagnose("enum Outer {\n  @WasmSplit struct S { init() {} }\n}").map(\.message) == [
-            "@WasmSplit requires a type at file scope"
-        ])
-        #expect(diagnose("@WasmSplit struct S { init(a: Int) {}\n init(a b: String) {} }").map(\.message) == [
-            "@WasmSplit needs distinct argument labels per initializer; mark one @WasmSplitIgnored"
-        ])
-        #expect(diagnose("@WasmSplit struct S { init(_: Int) {} }").map(\.message) == [
-            "@WasmSplit requires named parameters; the arguments are forwarded to the split module"
-        ])
-        #expect(diagnose("@WasmSplit struct S { init<T>(a: T) {} }").map(\.message) == [
-            "@WasmSplit does not support generic initializers; mark it @WasmSplitIgnored"
-        ])
-        #expect(diagnose("@WasmSplit(as: AnyView) struct S { init(a: Int) {} }").map(\.message) == [
-            "@WasmSplit(as:) takes a type, e.g. @WasmSplit(as: AnyView.self)"
-        ])
-        #expect(diagnose("@WasmSplit struct S { private init(a: Int) {} }").map(\.message) == [
-            "@WasmSplit can't split a private initializer; make it fileprivate, or mark it @WasmSplitIgnored"
-        ])
+        #expect(
+            diagnose("@WasmSplit enum E { case a }").map(\.message) == [
+                "@WasmSplit can only be applied to a function with a body, a struct or a final class"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit struct S<T> { init() {} }").map(\.message) == [
+                "@WasmSplit does not support generic types"
+            ]
+        )
+        #expect(
+            diagnose("enum Outer {\n  @WasmSplit struct S { init() {} }\n}").map(\.message) == [
+                "@WasmSplit requires a type at file scope"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit struct S { init(a: Int) {}\n init(a b: String) {} }").map(\.message) == [
+                "@WasmSplit needs distinct argument labels per initializer; mark one @WasmSplitIgnored"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit struct S { init(_: Int) {} }").map(\.message) == [
+                "@WasmSplit requires named parameters; the arguments are forwarded to the split module"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit struct S { init<T>(a: T) {} }").map(\.message) == [
+                "@WasmSplit does not support generic initializers; mark it @WasmSplitIgnored"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit(as: AnyView) struct S { init(a: Int) {} }").map(\.message) == [
+                "@WasmSplit(as:) takes a type, e.g. @WasmSplit(as: AnyView.self)"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit struct S { private init(a: Int) {} }").map(\.message) == [
+                "@WasmSplit can't split a private initializer; make it fileprivate, or mark it @WasmSplitIgnored"
+            ]
+        )
     }
 
     /// `$S` is as visible as the most visible split init; one without a modifier counts as internal.
@@ -206,23 +231,36 @@ private func hash(_ type: String) -> String {
     /// initializers' (which must match); the members inherit it from `$S`.
     @Test func carriesTheTypeAndInitializerAvailability() {
         let lines = expandedLines(
-            "@available(macOS 26, *) @WasmSplit struct S {\n  @available(macOS 27, *) init(a: Int) {}\n  @available(macOS 27, *) init(b: Int) {}\n}")
-        #expect(lines.contains("@available(macOS 26, *) @available(macOS 27, *) func _wasmSplitExport_S(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {"))
+            "@available(macOS 26, *) @WasmSplit struct S {\n  @available(macOS 27, *) init(a: Int) {}\n  @available(macOS 27, *) init(b: Int) {}\n}"
+        )
+        #expect(
+            lines.contains(
+                "@available(macOS 26, *) @available(macOS 27, *) func _wasmSplitExport_S(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {"
+            )
+        )
         #expect(lines.contains("@available(macOS 26, *) @available(macOS 27, *) struct $S: nonisolated WasmSplitPoint, WasmSplitLazy {"))
         #expect(lines.contains("static func callIfAvailable(b: Int) -> S? {"))
-        #expect(diagnose("@WasmSplit struct S {\n  init(a: Int) {}\n  @available(macOS 27, *) init(b: Int) {}\n}").map(\.message) == [
-            "@WasmSplit needs the same @available on every split initializer; mark this one @WasmSplitIgnored, or move the attribute to the type"
-        ])
-        #expect(diagnose("@WasmSplit struct S {\n  init(a: Int) {}\n  @available(macOS 27, *) @WasmSplitIgnored init(b: Int) {}\n}").isEmpty)
+        #expect(
+            diagnose("@WasmSplit struct S {\n  init(a: Int) {}\n  @available(macOS 27, *) init(b: Int) {}\n}").map(\.message) == [
+                "@WasmSplit needs the same @available on every split initializer; mark this one @WasmSplitIgnored, or move the attribute to the type"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit struct S {\n  init(a: Int) {}\n  @available(macOS 27, *) @WasmSplitIgnored init(b: Int) {}\n}").isEmpty
+        )
     }
 
     @Test func ignoredMarkerOutsideWasmSplitIsDiagnosed() {
-        #expect(diagnose("struct S {\n  @WasmSplitIgnored init() {}\n}").map(\.message) == [
-            "@WasmSplitIgnored has no effect outside a @WasmSplit type"
-        ])
-        #expect(diagnose("@WasmSplit struct S {\n  init(a: Int) {}\n  @WasmSplitIgnored func f() {}\n}").map(\.message) == [
-            "@WasmSplitIgnored can only be applied to an initializer"
-        ])
+        #expect(
+            diagnose("struct S {\n  @WasmSplitIgnored init() {}\n}").map(\.message) == [
+                "@WasmSplitIgnored has no effect outside a @WasmSplit type"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit struct S {\n  init(a: Int) {}\n  @WasmSplitIgnored func f() {}\n}").map(\.message) == [
+                "@WasmSplitIgnored can only be applied to an initializer"
+            ]
+        )
         #expect(diagnose("@WasmSplit struct S {\n  init(a: Int) {}\n  @WasmSplitIgnored init() {}\n}").isEmpty)
     }
 
@@ -235,7 +273,8 @@ private func hash(_ type: String) -> String {
         let expanded = file.expand(
             macroSpecs: macros,
             contextGenerator: { BasicMacroExpansionContext(sharingWith: context, lexicalContext: $0.allMacroLexicalContexts()) },
-            indentationWidth: .spaces(4))
+            indentationWidth: .spaces(4)
+        )
         return (expanded.description, context.diagnostics.map(\.message))
     }
 

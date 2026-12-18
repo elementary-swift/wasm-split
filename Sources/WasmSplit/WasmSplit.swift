@@ -126,8 +126,10 @@ public struct WasmSplitModule: Sendable, Equatable {
         let ok = await withUnsafeContinuation { (continuation: UnsafeContinuation<Bool, Never>) in
             // A continuation is a single pointer, so it travels through JS as the context value.
             _wasmSplitLoad(
-                rawName.utf8Start, rawName.utf8CodeUnitCount,
-                unsafeBitCast(continuation, to: UnsafeMutableRawPointer.self))
+                rawName.utf8Start,
+                rawName.utf8CodeUnitCount,
+                unsafeBitCast(continuation, to: UnsafeMutableRawPointer.self)
+            )
         }
         guard ok else { throw WasmSplitLoadError(module: self) }
         if !isLoaded { Self.loaded.append(self) }

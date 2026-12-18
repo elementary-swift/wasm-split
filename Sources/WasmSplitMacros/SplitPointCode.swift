@@ -116,21 +116,25 @@ enum SplitPointCode {
                     try await Self.module.load()
                     return \(entry.effectsPrefix)_wsCall\(index)(\(forwarded))
                 }
-                """)
+                """
+            )
             members.append(
                 """
                 \(attributes)\(memberAccess(entry.access))static func callIfAvailable(\(parameters)) \(callIfAvailableEffects)-> \(entry.resultType)? {
                     guard Self.module.isLoaded else { return nil }
                     return \(entry.effectsPrefix)_wsCall\(index)(\(forwarded))
                 }
-                """)
+                """
+            )
             let callImport = "_wasmSplitCall(\(argumentTuple(entry.parameters))) { \(importName)(\(index), $0, $1) }"
             let wasmCall =
                 entry.hasEffects
                 ? "let _wsThunk: \(entry.thunkType) = \(callImport)\n    return \(entry.effectsPrefix)_wsThunk()"
                 : "return \(callImport) as \(entry.resultType)"
-            let helperParameters = entry.parameters.map { p in var p = p; p.defaultValue = nil; return p.declaration }
-                .joined(separator: ", ")
+            let helperParameters = entry.parameters.map { p in
+                var p = p; p.defaultValue = nil; return p.declaration
+            }
+            .joined(separator: ", ")
             members.append(
                 """
                 \(attributes)private static func _wsCall\(index)(\(helperParameters)) \(callIfAvailableEffects)-> \(entry.resultType) {
@@ -140,7 +144,8 @@ enum SplitPointCode {
                     return \(entry.effectsPrefix)\(entry.call)
                     #endif
                 }
-                """)
+                """
+            )
         }
 
         if isLazy {
@@ -157,7 +162,8 @@ enum SplitPointCode {
                     \(memberAccess(entry.access))init(\(entry.parameters.map(\.declaration).joined(separator: ", "))) {
                         _wsArguments = \(value)
                     }
-                    """)
+                    """
+                )
             }
             // The stored arguments, forwarded to the static `callIfAvailable` for their case.
             let makeCases = entries.enumerated().map { index, entry in
@@ -171,7 +177,8 @@ enum SplitPointCode {
                 \(first.attributes)\(memberAccess(access))func makeIfAvailable() -> \(first.resultType)? {
                     \(continuationIndented("switch _wsArguments {\n\(makeCases.joined(separator: "\n"))\n}", by: 4))
                 }
-                """)
+                """
+            )
         } else {
             // Effectful, or results differ: no lazy value, only the static calls.
             members.append("private init() {}")
@@ -209,15 +216,21 @@ enum SplitPointCode {
                 if text == "@autoclosure" { throw MacroError(attribute, "@WasmSplit does not support '@autoclosure' parameters") }
                 if text == "@escaping" { isEscaping = true } else { kept.append(text) }
             }
-            type = kept.isEmpty ? attributed.baseType : TypeSyntax(stringLiteral: (kept + [attributed.baseType.trimmedDescription]).joined(separator: " "))
+            type =
+                kept.isEmpty
+                ? attributed.baseType : TypeSyntax(stringLiteral: (kept + [attributed.baseType.trimmedDescription]).joined(separator: " "))
         }
         if let some = type.as(SomeOrAnyTypeSyntax.self), some.someOrAnySpecifier.tokenKind == .keyword(.some) {
             throw MacroError(some, "@WasmSplit does not support 'some' parameters (they are generic)")
         }
         let label = parameter.firstName.tokenKind == .wildcard ? nil : parameter.firstName.text
         return Parameter(
-            label: label, name: internalName.text, type: type.trimmedDescription, isEscaping: isEscaping,
-            defaultValue: parameter.defaultValue?.value.trimmedDescription)
+            label: label,
+            name: internalName.text,
+            type: type.trimmedDescription,
+            isEscaping: isEscaping,
+            defaultValue: parameter.defaultValue?.value.trimmedDescription
+        )
     }
 
     static func parameters(_ clause: FunctionParameterClauseSyntax) throws(MacroError) -> [Parameter] {
@@ -251,12 +264,13 @@ enum SplitPointCode {
 
     /// Module names become file names, so they are limited to portable characters.
     static func isValidModuleName(_ value: String) -> Bool {
-        !value.isEmpty && value.unicodeScalars.allSatisfy {
-            switch $0 {
-            case "a"..."z", "A"..."Z", "0"..."9", "_": true
-            default: false
+        !value.isEmpty
+            && value.unicodeScalars.allSatisfy {
+                switch $0 {
+                case "a"..."z", "A"..."Z", "0"..."9", "_": true
+                default: false
+                }
             }
-        }
     }
 
     /// The declaration's attributes named `names`, each followed by a space. Only `@discardableResult` (on the calls)

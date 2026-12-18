@@ -43,8 +43,14 @@ enum Orders {
             let discount = rng.unit() < 0.2 ? 0.85 : 1.0
             orders.append(
                 Order(
-                    day: day, region: pick(regionWeights, &rng), product: product, channel: pick(channelWeights, &rng),
-                    units: units, revenue: Catalog.products[product].price * Double(units) * discount))
+                    day: day,
+                    region: pick(regionWeights, &rng),
+                    product: product,
+                    channel: pick(channelWeights, &rng),
+                    units: units,
+                    revenue: Catalog.products[product].price * Double(units) * discount
+                )
+            )
         }
         return orders
     }
@@ -64,7 +70,8 @@ enum Orders {
         let twoPi = 2 * Double.pi
         x -= (x / twoPi).rounded() * twoPi
         let x2 = x * x
-        var term = 1.0, sum = 1.0
+        var term = 1.0
+        var sum = 1.0
         for n in stride(from: 2, through: 20, by: 2) {
             term *= -x2 / Double((n - 1) * n)
             sum += term

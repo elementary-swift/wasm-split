@@ -10,6 +10,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: "swift:6.4.2"
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift format lint -rps .
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15

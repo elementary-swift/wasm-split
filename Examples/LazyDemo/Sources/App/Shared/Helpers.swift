@@ -44,7 +44,8 @@ enum Format {
 /// Case-insensitive substring search over UTF-8 (ASCII folding), without `_StringProcessing`.
 func matches(_ text: String, _ query: String) -> Bool {
     if query.isEmpty { return true }
-    let haystack = Array(text.utf8), needle = Array(query.utf8)
+    let haystack = Array(text.utf8)
+    let needle = Array(query.utf8)
     guard needle.count <= haystack.count else { return false }
     func fold(_ byte: UInt8) -> UInt8 { byte >= 65 && byte <= 90 ? byte + 32 : byte }
     outer: for start in 0...(haystack.count - needle.count) {

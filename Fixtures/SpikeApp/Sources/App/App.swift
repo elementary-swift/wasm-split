@@ -4,19 +4,19 @@
 import TestHooks
 import WasmSplit
 
-@inline(never) func sharedHelper(_ x: Int) -> Int { x &* 31 &+ 7 }   // used by main + splits -> stays main
+@inline(never) func sharedHelper(_ x: Int) -> Int { x &* 31 &+ 7 }  // used by main + splits -> stays main
 
 protocol Shape { func area() -> Int }
 struct Square: Shape { var s: Int; @inline(never) func area() -> Int { s &* s &+ sharedHelper(s) } }
 struct Circle: Shape { var r: Int; @inline(never) func area() -> Int { 3 &* r &* r } }
 
-@inline(never) func splitShared(_ n: Int) -> Int {   // used by both splits -> chunk
+@inline(never) func splitShared(_ n: Int) -> Int {  // used by both splits -> chunk
     var acc = 0
     for i in 0..<n { acc &+= sharedHelper(i) ^ i }
     return acc
 }
 
-@inline(never) func pairShared(_ n: Int) -> Int {   // used by settings and Report only -> a chunk of its own
+@inline(never) func pairShared(_ n: Int) -> Int {  // used by settings and Report only -> a chunk of its own
     var x = n &* 40503
     for i in 0..<6 { x = (x ^ (x >> 13)) &+ i &* 7 }
     return x
@@ -40,9 +40,9 @@ final class SettingsBox: Box {
 }
 @inline(never) func useBox(_ box: Box) -> Int { box.value() &+ 1 }
 
-@inline(never) func profileOnly(_ n: Int) -> Int { var x = n; for _ in 0..<8 { x = x &* 1103515245 &+ 12345 }; return x }
+@inline(never) func profileOnly(_ n: Int) -> Int { var x = n; for _ in 0..<8 { x = x &* 1_103_515_245 &+ 12345 }; return x }
 
-@inline(never) func settingsOnly(_ n: Int) -> Int {   // keeps the settings module above the small-module warning
+@inline(never) func settingsOnly(_ n: Int) -> Int {  // keeps the settings module above the small-module warning
     var x = n
     for i in 0..<24 {
         switch (x ^ i) & 15 {
@@ -106,7 +106,8 @@ final class TestExecutor: SerialExecutor {
 }
 let executor = TestExecutor()
 
-let pending = Int.min, failed = Int.min + 1
+let pending = Int.min
+let failed = Int.min + 1
 nonisolated(unsafe) var lastResult = pending
 
 /// kind 0: settings(n) through a stored `any WasmSplitLazy`, kind 1: profile(n, salt: n * 7), kind 2: Report(n:),

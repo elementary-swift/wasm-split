@@ -38,8 +38,14 @@ struct BoardPage {
         withAnimation(.bouncy) {
             tasks.append(
                 BoardTask(
-                    id: nextID, title: title, tag: BoardTask.tags[newTag], stage: .backlog,
-                    priority: Priority(rawValue: newPriority)!, estimate: 2))
+                    id: nextID,
+                    title: title,
+                    tag: BoardTask.tags[newTag],
+                    stage: .backlog,
+                    priority: Priority(rawValue: newPriority)!,
+                    estimate: 2
+                )
+            )
         }
         newTitle = ""
     }

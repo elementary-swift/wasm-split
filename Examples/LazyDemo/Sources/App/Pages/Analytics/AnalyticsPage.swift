@@ -98,7 +98,11 @@ struct AnalyticsPage {
         div(.class("stats")) {
             StatCard(label: "Revenue", value: Format.currency(current.revenue), trend: change(current.revenue, previous.revenue))
             StatCard(label: "Orders", value: Format.grouped(current.orders), trend: change(Double(current.orders), Double(previous.orders)))
-            StatCard(label: "Average order", value: Format.currency(current.averageOrder), trend: change(current.averageOrder, previous.averageOrder))
+            StatCard(
+                label: "Average order",
+                value: Format.currency(current.averageOrder),
+                trend: change(current.averageOrder, previous.averageOrder)
+            )
             StatCard(label: "Units", value: Format.grouped(current.units), trend: change(Double(current.units), Double(previous.units)))
         }
         div(.class("charts")) {

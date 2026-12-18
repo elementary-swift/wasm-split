@@ -164,8 +164,9 @@ extension SplitPlan {
             let place: ChunkPlacement =
                 if Double(size) <= mainBudget, referenced.allSatisfy({ placement[$0] == .main }) { .main }
                 // A split entry point has one unit the loader forwards to, so its chunk is never copied.
-                else if size * (key.nonzeroBitCount - 1) <= options.copyLimit, !functions.contains(where: entryPoints.contains) { .copied }
-                else { .file }
+                else if size * (key.nonzeroBitCount - 1) <= options.copyLimit, !functions.contains(where: entryPoints.contains) {
+                    .copied
+                } else { .file }
             placement[key] = place
             chunks.append(Chunk(modules: members(key), size: size, placement: place))
         }
@@ -211,30 +212,41 @@ extension SplitPlan {
         for moduleIndex in modulesWithUnits {
             let bit: UInt64 = 1 << UInt64(moduleIndex)
             unitForModule[moduleIndex] = units.count
-            units.append(Unit(
-                kind: .module(moduleNames[moduleIndex]), fileStem: sanitize(moduleNames[moduleIndex]),
-                functions: groups[bit] ?? [],
-                // Every function of a copied chunk is used by each of its modules (possibly only through data),
-                // and whatever a copied chunk calls directly is in main, a chunk file, or another copied chunk
-                // of the same module.
-                copies: copiedKeys.filter { $0 & bit != 0 }.flatMap { groups[$0]! },
-                dependencies: chunkDependencies(of: bit)))
+            units.append(
+                Unit(
+                    kind: .module(moduleNames[moduleIndex]),
+                    fileStem: sanitize(moduleNames[moduleIndex]),
+                    functions: groups[bit] ?? [],
+                    // Every function of a copied chunk is used by each of its modules (possibly only through data),
+                    // and whatever a copied chunk calls directly is in main, a chunk file, or another copied chunk
+                    // of the same module.
+                    copies: copiedKeys.filter { $0 & bit != 0 }.flatMap { groups[$0]! },
+                    dependencies: chunkDependencies(of: bit)
+                )
+            )
         }
         for (chunkIndex, key) in chunkKeys.enumerated() {
             let functions = groups[key]!
-            units.append(Unit(
-                kind: .chunk(members(key)), fileStem: "chunk\(chunkIndex)", functions: functions,
-                copies: copiesNeeded(by: functions), dependencies: chunkDependencies(of: key)))
+            units.append(
+                Unit(
+                    kind: .chunk(members(key)),
+                    fileStem: "chunk\(chunkIndex)",
+                    functions: functions,
+                    copies: copiesNeeded(by: functions),
+                    dependencies: chunkDependencies(of: key)
+                )
+            )
         }
 
         // File systems may ignore case, and chunk stems share the module name space.
         var stems: [String: String] = [:]
         for unit in units.dropFirst() {
-            let label = switch unit.kind {
-            case .main: "main"
-            case .module(let name): "module '\(name)'"
-            case .chunk: "a shared chunk"
-            }
+            let label =
+                switch unit.kind {
+                case .main: "main"
+                case .module(let name): "module '\(name)'"
+                case .chunk: "a shared chunk"
+                }
             if let other = stems.updateValue(label, forKey: unit.fileStem.lowercased()) {
                 throw WasmSplitError("\(other) and \(label) would both be written to '\(unit.fileStem)'; rename one of them")
             }
@@ -258,15 +270,18 @@ extension SplitPlan {
             moduleLoadOrder: moduleLoadOrder,
             splitPointUnits: splitPoints.map { Int(unitOfFunction[Int($0.exportFunction)]) },
             chunks: chunks,
-            unitOfFunction: unitOfFunction)
+            unitOfFunction: unitOfFunction
+        )
     }
 
     private static func sanitize(_ name: String) -> String {
-        String(name.unicodeScalars.map { scalar -> Character in
-            switch scalar {
-            case "a"..."z", "A"..."Z", "0"..."9", "-", "_": Character(scalar)
-            default: "_"
+        String(
+            name.unicodeScalars.map { scalar -> Character in
+                switch scalar {
+                case "a"..."z", "A"..."Z", "0"..."9", "-", "_": Character(scalar)
+                default: "_"
+                }
             }
-        })
+        )
     }
 }

@@ -9,14 +9,20 @@ import Testing
 private let macros: [String: MacroSpec] = ["WasmSplit": MacroSpec(type: WasmSplitMacro.self)]
 
 private func expect(
-    _ source: String, expandsTo expected: String, diagnostics: [DiagnosticSpec] = [],
+    _ source: String,
+    expandsTo expected: String,
+    diagnostics: [DiagnosticSpec] = [],
     sourceLocation: Testing.SourceLocation = #_sourceLocation
 ) {
     assertMacroExpansion(
-        source, expandedSource: expected, diagnostics: diagnostics, macroSpecs: macros,
+        source,
+        expandedSource: expected,
+        diagnostics: diagnostics,
+        macroSpecs: macros,
         failureHandler: { failure in
             Issue.record(Comment(rawValue: failure.message), sourceLocation: sourceLocation)
-        })
+        }
+    )
 }
 
 private func hash(_ name: String, _ labels: String) -> String {
@@ -34,73 +40,74 @@ private func hash(_ name: String, _ labels: String) -> String {
             }
             """,
             expandsTo: """
-            func settingsPage(user: User, _ count: borrowing Int = 1) -> Page {
-                Page(user, count)
-            }
-
-            #if arch(wasm32)
-            @_expose(wasm, "__wasm_split_00settingsPage00_export_\(h)")
-            @_cdecl("__wasm_split_00settingsPage00_export_\(h)")
-            func _wasmSplitExport_settingsPage(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {
-                switch _wsSelector {
-                case 0:
-                    let (user, count): (User, Int) = _wasmSplitTakeArguments(_wsArguments)
-                    let _wsValue: Page = TestModule::settingsPage(user: user, count)
-                    _wasmSplitStoreResult(_wsValue, _wsResult)
-                default:
-                    fatalError("wasm-split: unknown entry")
-                }
-            }
-
-            @_extern(wasm, module: "__wasm_split", name: "__wasm_split_00settingsPage00_import_\(h)")
-            fileprivate func _wasmSplitImport_settingsPage(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer)
-            #endif
-
-            struct $settingsPage: nonisolated WasmSplitPoint, WasmSplitLazy {
-                nonisolated static var module: WasmSplitModule {
-                    WasmSplitModule(_macroName: "settingsPage")
+                func settingsPage(user: User, _ count: borrowing Int = 1) -> Page {
+                    Page(user, count)
                 }
 
-                static func call(user: User, _ count: Int = 1) async throws(WasmSplitLoadError) -> Page {
-                    try await Self.module.load()
-                    return _wsCall0(user: user, count)
-                }
-
-                static func callIfAvailable(user: User, _ count: Int = 1) -> Page? {
-                    guard Self.module.isLoaded else {
-                        return nil
-                    }
-                    return _wsCall0(user: user, count)
-                }
-
-                private static func _wsCall0(user: User, _ count: Int) -> Page {
-                    #if arch(wasm32)
-                    return _wasmSplitCall((user, count)) {
-                        _wasmSplitImport_settingsPage(0, $0, $1)
-                    } as Page
-                    #else
-                    return TestModule::settingsPage(user: user, count)
-                    #endif
-                }
-
-                private enum _WsArguments {
-                    case e0(User, Int)
-                }
-
-                private let _wsArguments: _WsArguments
-
-                init(user: User, _ count: Int = 1) {
-                    _wsArguments = .e0(user, count)
-                }
-
-                func makeIfAvailable() -> Page? {
-                    switch _wsArguments {
-                    case let .e0(user, count):
-                        return Self.callIfAvailable(user: user, count)
+                #if arch(wasm32)
+                @_expose(wasm, "__wasm_split_00settingsPage00_export_\(h)")
+                @_cdecl("__wasm_split_00settingsPage00_export_\(h)")
+                func _wasmSplitExport_settingsPage(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {
+                    switch _wsSelector {
+                    case 0:
+                        let (user, count): (User, Int) = _wasmSplitTakeArguments(_wsArguments)
+                        let _wsValue: Page = TestModule::settingsPage(user: user, count)
+                        _wasmSplitStoreResult(_wsValue, _wsResult)
+                    default:
+                        fatalError("wasm-split: unknown entry")
                     }
                 }
-            }
-            """)
+
+                @_extern(wasm, module: "__wasm_split", name: "__wasm_split_00settingsPage00_import_\(h)")
+                fileprivate func _wasmSplitImport_settingsPage(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer)
+                #endif
+
+                struct $settingsPage: nonisolated WasmSplitPoint, WasmSplitLazy {
+                    nonisolated static var module: WasmSplitModule {
+                        WasmSplitModule(_macroName: "settingsPage")
+                    }
+
+                    static func call(user: User, _ count: Int = 1) async throws(WasmSplitLoadError) -> Page {
+                        try await Self.module.load()
+                        return _wsCall0(user: user, count)
+                    }
+
+                    static func callIfAvailable(user: User, _ count: Int = 1) -> Page? {
+                        guard Self.module.isLoaded else {
+                            return nil
+                        }
+                        return _wsCall0(user: user, count)
+                    }
+
+                    private static func _wsCall0(user: User, _ count: Int) -> Page {
+                        #if arch(wasm32)
+                        return _wasmSplitCall((user, count)) {
+                            _wasmSplitImport_settingsPage(0, $0, $1)
+                        } as Page
+                        #else
+                        return TestModule::settingsPage(user: user, count)
+                        #endif
+                    }
+
+                    private enum _WsArguments {
+                        case e0(User, Int)
+                    }
+
+                    private let _wsArguments: _WsArguments
+
+                    init(user: User, _ count: Int = 1) {
+                        _wsArguments = .e0(user, count)
+                    }
+
+                    func makeIfAvailable() -> Page? {
+                        switch _wsArguments {
+                        case let .e0(user, count):
+                            return Self.callIfAvailable(user: user, count)
+                        }
+                    }
+                }
+                """
+        )
     }
 
     @Test func asyncThrowingFunctionHandsBackAThunk() {
@@ -113,62 +120,63 @@ private func hash(_ name: String, _ labels: String) -> String {
             }
             """,
             expandsTo: """
-            public func refresh() async throws {
-                try await work()
-            }
+                public func refresh() async throws {
+                    try await work()
+                }
 
-            #if arch(wasm32)
-            @_expose(wasm, "__wasm_split_00refresh00_export_\(h)")
-            @_cdecl("__wasm_split_00refresh00_export_\(h)")
-            func _wasmSplitExport_refresh(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {
-                switch _wsSelector {
-                case 0:
-                    _ = _wsArguments
-                    let _wsBody: () async throws -> Void = {
-                        try await TestModule::refresh()
+                #if arch(wasm32)
+                @_expose(wasm, "__wasm_split_00refresh00_export_\(h)")
+                @_cdecl("__wasm_split_00refresh00_export_\(h)")
+                func _wasmSplitExport_refresh(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {
+                    switch _wsSelector {
+                    case 0:
+                        _ = _wsArguments
+                        let _wsBody: () async throws -> Void = {
+                            try await TestModule::refresh()
+                        }
+                        _wasmSplitStoreResult(_wsBody, _wsResult)
+                    default:
+                        fatalError("wasm-split: unknown entry")
                     }
-                    _wasmSplitStoreResult(_wsBody, _wsResult)
-                default:
-                    fatalError("wasm-split: unknown entry")
-                }
-            }
-
-            @_extern(wasm, module: "__wasm_split", name: "__wasm_split_00refresh00_import_\(h)")
-            fileprivate func _wasmSplitImport_refresh(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer)
-            #endif
-
-            public struct $refresh: nonisolated WasmSplitPoint {
-                public nonisolated static var module: WasmSplitModule {
-                    WasmSplitModule(_macroName: "refresh")
                 }
 
-                public static func call() async throws -> Void {
-                    try await Self.module.load()
-                    return try await _wsCall0()
-                }
+                @_extern(wasm, module: "__wasm_split", name: "__wasm_split_00refresh00_import_\(h)")
+                fileprivate func _wasmSplitImport_refresh(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer)
+                #endif
 
-                public static func callIfAvailable() async throws -> Void? {
-                    guard Self.module.isLoaded else {
-                        return nil
+                public struct $refresh: nonisolated WasmSplitPoint {
+                    public nonisolated static var module: WasmSplitModule {
+                        WasmSplitModule(_macroName: "refresh")
                     }
-                    return try await _wsCall0()
-                }
 
-                private static func _wsCall0() async throws -> Void {
-                    #if arch(wasm32)
-                    let _wsThunk: () async throws -> Void = _wasmSplitCall(()) {
-                        _wasmSplitImport_refresh(0, $0, $1)
+                    public static func call() async throws -> Void {
+                        try await Self.module.load()
+                        return try await _wsCall0()
                     }
-                    return try await _wsThunk()
-                    #else
-                    return try await TestModule::refresh()
-                    #endif
-                }
 
-                private init() {
+                    public static func callIfAvailable() async throws -> Void? {
+                        guard Self.module.isLoaded else {
+                            return nil
+                        }
+                        return try await _wsCall0()
+                    }
+
+                    private static func _wsCall0() async throws -> Void {
+                        #if arch(wasm32)
+                        let _wsThunk: () async throws -> Void = _wasmSplitCall(()) {
+                            _wasmSplitImport_refresh(0, $0, $1)
+                        }
+                        return try await _wsThunk()
+                        #else
+                        return try await TestModule::refresh()
+                        #endif
+                    }
+
+                    private init() {
+                    }
                 }
-            }
-            """)
+                """
+        )
     }
 
     /// Attributes carry over, and a sync typed-throwing function hands back a sync thunk.
@@ -177,7 +185,8 @@ private func hash(_ name: String, _ labels: String) -> String {
             """
             @WasmSplit @discardableResult
             func parse(text: String) throws(ParseError) -> [Int] { [] }
-            """)
+            """
+        )
         for line in [
             "let _wsBody: () throws(ParseError) -> [Int] = {",
             "try TestModule::parse(text: text)",
@@ -212,15 +221,21 @@ private func hash(_ name: String, _ labels: String) -> String {
 
     @Test func rejectsMethodsAndNonASCIINames() {
         // Positions of nested declarations aren't meaningful in this harness; check the message only.
-        #expect(diagnose("struct S {\n  @WasmSplit func f() {}\n}").map(\.message) == [
-            "@WasmSplit requires a free function at file scope"
-        ])
-        #expect(diagnose("@WasmSplit(as: AnyView.self) func f() {}").map(\.message) == [
-            "@WasmSplit(as:) erases a type's values; a function returns its own result type"
-        ])
-        #expect(diagnose("@WasmSplit func café() {}") == [
-            Diag(message: "@WasmSplit names the module after the function: use only ASCII letters, digits and '_'", line: 1, column: 17)
-        ])
+        #expect(
+            diagnose("struct S {\n  @WasmSplit func f() {}\n}").map(\.message) == [
+                "@WasmSplit requires a free function at file scope"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit(as: AnyView.self) func f() {}").map(\.message) == [
+                "@WasmSplit(as:) erases a type's values; a function returns its own result type"
+            ]
+        )
+        #expect(
+            diagnose("@WasmSplit func café() {}") == [
+                Diag(message: "@WasmSplit names the module after the function: use only ASCII letters, digits and '_'", line: 1, column: 17)
+            ]
+        )
     }
 
     /// A `private` function's `$f` is file-private; its members take no modifier, so the rest of the file sees them.
@@ -237,7 +252,11 @@ private func hash(_ name: String, _ labels: String) -> String {
     /// `@discardableResult` and `@available` are copied: `@available` onto the export and `$f`, whose members inherit it.
     @Test func mirrorsIsolationAndCopiesOnlyAvailability() {
         let lines = expandedLines("@WasmSplit @MainActor @available(macOS 27, *)\nfunc f() -> Int { 1 }")
-        #expect(lines.contains("@available(macOS 27, *) func _wasmSplitExport_f(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {"))
+        #expect(
+            lines.contains(
+                "@available(macOS 27, *) func _wasmSplitExport_f(_ _wsSelector: Int32, _ _wsArguments: UnsafeMutableRawPointer, _ _wsResult: UnsafeMutableRawPointer) {"
+            )
+        )
         #expect(lines.contains("@available(macOS 27, *) struct $f: nonisolated WasmSplitPoint, WasmSplitLazy {"))
         #expect(lines.contains("static func call() async throws(WasmSplitLoadError) -> Int {"))
         #expect(lines.contains("static func callIfAvailable() -> Int? {"))
@@ -285,7 +304,8 @@ private func hash(_ name: String, _ labels: String) -> String {
         _ = file.expand(
             macroSpecs: macros,
             contextGenerator: { BasicMacroExpansionContext(sharingWith: context, lexicalContext: $0.allMacroLexicalContexts()) },
-            indentationWidth: .spaces(4))
+            indentationWidth: .spaces(4)
+        )
         let converter = SourceLocationConverter(fileName: "test.swift", tree: file)
         return context.diagnostics.map {
             let location = $0.location(converter: converter)
