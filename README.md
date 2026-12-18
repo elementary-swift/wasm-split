@@ -1,7 +1,7 @@
 # swift-wasm-split
 
-Lazy-loaded wasm modules for Embedded Swift web apps, in the style of Leptos `#[lazy]`. Mark a declaration; after
-linking, it and all code only it reaches move into a separate `.wasm` that is downloaded on first use.
+Code splitting for Embedded Swift web apps. Mark a function or view with `@WasmSplit`, and its code moves into a
+separate `.wasm` file that is downloaded the first time it's used.
 
 ```swift
 import WasmSplit
@@ -27,19 +27,25 @@ try await page.make()                                 // load if needed, then ma
 $SettingsPage.prefetch()                              // download + compile only, e.g. on hover
 ```
 
+Build with PackageToJS as usual, then split:
+
 ```sh
-swift package --swift-sdk $SDK js -c release --no-optimize
-swift package wasm-split    # → .build/plugins/WasmSplitPlugin/outputs/Package, a drop-in for PackageToJS's output
+swift package --swift-sdk $SDK js -c release --no-optimize   # wasm-opt would drop the relocations the splitter needs
+swift package wasm-split    # → .build/plugins/WasmSplitPlugin/outputs/Package
 ```
 
-The page keeps calling the package's usual `init()`.
+The output is a drop-in for PackageToJS's: the page loads the app with the same `init()`, and split modules are fetched
+on their own.
 
 ## Setup
 
 ```swift
-.product(name: "WasmSplit", package: "swift-wasm-split"),
-swiftSettings: [.enableExperimentalFeature("Extern")],
-linkerSettings: [.unsafeFlags(["-Xlinker", "--emit-relocs"])],
+.executableTarget(
+    name: "App",
+    dependencies: [.product(name: "WasmSplit", package: "swift-wasm-split")],
+    swiftSettings: [.enableExperimentalFeature("Extern")],                // the macro emits @_extern(wasm) imports
+    linkerSettings: [.unsafeFlags(["-Xlinker", "--emit-relocs"])]          // keep the relocations for the splitter
+)
 ```
 
 `swift package wasm-split` copies PackageToJS's output, splits `App.wasm`, runs `wasm-opt -Os` on every file, and wraps
@@ -198,7 +204,7 @@ anyway; a section would duplicate them.
 
 ## Open design questions
 
-- **Where loading UI goes:** in place (`LazyPage`), from an ancestor (`Suspense`-style), or published to the layout.
+- **Where loading UI goes:** in place (`LazyPage`), from an ancestor that covers everything below it, or published to the layout.
 - **Load observability:** `isLoaded` isn't observable, so views keep their own state to re-render.
 - **Other isolation:** a declaration isolated differently from its module (e.g. explicit `@MainActor` in a nonisolated
   module) fails at the generated call.
@@ -214,3 +220,10 @@ anyway; a section would duplicate them.
 swift test                    # macro + splitter tests, node end-to-end (split and unsplit results must match)
 Fixtures/build-fixtures.sh    # rebuild the test fixture (needs the Embedded wasm Swift SDK)
 ```
+
+## Related work
+
+The approach builds on prior work in Rust: [Dioxus's `wasm-split`](https://github.com/DioxusLabs/dioxus/tree/main/packages/wasm-split)
+and Leptos's [`#[lazy]`](https://docs.rs/leptos/latest/leptos/attr.lazy.html) showed that a linked binary with
+relocations can be split at marked functions. Binaryen's [`wasm-split`](https://github.com/WebAssembly/binaryen/blob/main/src/tools/wasm-split/wasm-split.cpp)
+splits by profile instead.
