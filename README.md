@@ -71,27 +71,49 @@ cd Examples/LazyDemo && npm install && npm run build && npm run preview
 
 ## API
 
-`@WasmSplit` generates a peer `$Name` for a free function, or for every init of a file-scope, non-generic struct or
-final class (`@WasmSplitIgnored` opts an init out).
+```swift
+// @WasmSplit on a free function, or on a file-scope, non-generic struct or final class,
+// generates a peer `$Name`. Each split declaration is its own module, App.<Name>.wasm.
+// Parameters must be named, non-inout, non-variadic; no generics or opaque results;
+// names are unique per Swift module.
+@WasmSplit
+func importCSV(_ url: URL, delimiter: Character = ",") async throws(ImportError) -> Table { ... }
 
-| `$Name` member | |
-| --- | --- |
-| `static call(…)` | declaration's signature + load: `async throws(WasmSplitLoadError)` (untyped `throws` if the declaration throws) |
-| `static callIfAvailable(…)` | declaration's exact signature, `Result?`; `nil` until loaded |
-| `init(…)` → `WasmSplitLazy<Value>` | stores the arguments (enum case, no closure); only for sync, non-throwing declarations |
-| `makeIfAvailable()` / `make()` | build the stored value: `nil` until loaded / load first |
-| `static module`, `load()`, `prefetch()`, `isLoaded` | the `WasmSplitModule` |
+// as: erases values to AnyView(value), built inside the split module. Views need it,
+// or main names the view and keeps its specialized code. Any E with init(_:) works.
+@WasmSplit(as: AnyView.self)
+@View struct SettingsPage {
+    init(user: User) { ... }          // every init gets a $SettingsPage counterpart (labels must differ)
+    @WasmSplitIgnored
+    init() { ... }                    // ...unless opted out
+    var body: some View { ... }
+}
 
-- **Naming rule:** the plain verb loads if needed; `…IfAvailable` never waits and returns `nil` (like
-  `Mutex.withLock` / `withLockIfAvailable`).
-- **Erasure:** `@WasmSplit(as: AnyView.self)` hands values out as `AnyView(value)`, built in the split module. Views need
-  it, or main names the view and keeps its specialized code. Plain structs usually don't. Any `E` with `init(_:)` works.
-- **Mirrors the declaration:** labels, defaults, effects, access, `@discardableResult`, `@available`; no isolation is
-  added (the module's default applies).
-- Only calls through `$Name` are lazy; calling the declaration directly keeps it in main. Off wasm, `$Name` calls it
-  directly.
-- **Restrictions:** named, non-`inout`, non-variadic parameters; no generics or opaque results; distinct init labels;
-  names unique per Swift module; default values are copied as written (qualify type members).
+// $Name mirrors the declaration: labels, defaults (copied as written, so qualify type members),
+// effects, access, @discardableResult, @available. No isolation is added.
+
+// call: the declaration's signature, plus loading. Adds async throws(WasmSplitLoadError),
+// or untyped throws if the declaration already throws.
+let table = try await $importCSV.call(url)
+
+// callIfAvailable: the exact signature, but returns Result?; nil until loaded.
+let view: AnyView? = $SettingsPage.callIfAvailable(user: user)
+
+// init: stores the arguments (an enum case, no closure) to build later.
+// Only for sync, non-throwing declarations.
+let page = $SettingsPage(user: user)  // some WasmSplitLazy<AnyView>
+page.makeIfAvailable()                // AnyView?, nil until loaded
+try await page.make()                 // load first, then build
+
+// The module itself (WasmSplitModule), also on $Name directly.
+$SettingsPage.module
+try await $SettingsPage.load()
+$SettingsPage.prefetch()              // download + compile only
+$SettingsPage.isLoaded
+
+// Only calls through $Name are lazy: calling importCSV directly keeps it in main.
+// Off wasm, $Name calls the declaration directly.
+```
 
 Loading UI is the app's job. The demo's [`LazyPage`](Examples/LazyDemo/Sources/App/LazyPage.swift) (~50 lines) shows
 `page.makeIfAvailable()` directly in `body` once loaded, and until then a notice that loads the module in `.task(id:)`
