@@ -24,6 +24,12 @@ struct HomePage {
                 " cut it into a main module and one module per page after linking. "
                 "A page's code is downloaded the first time you open it; the list at the bottom shows each download."
             }
+            p(.class("muted")) {
+                "The pages themselves are generated filler, nonsense content that only gives each module some real code "
+                "to carry. The feature on show is the lazy loading. "
+                a(.href("https://github.com/elementary-swift/wasm-split")) { "Source and docs on GitHub" }
+                "."
+            }
         }
         div(.class("cards")) {
             for page in Self.pages {
@@ -35,12 +41,6 @@ struct HomePage {
                     }
                 }
             }
-        }
-        p(.class("muted")) {
-            "Open "
-            // A full page load, not a router navigation: main.js picks the build at startup.
-            a(.href("?nosplit"), .custom(name: "data-router-ignore", value: "")) { "?nosplit" }
-            " for the same app as a single module, to compare."
         }
     }
 }
