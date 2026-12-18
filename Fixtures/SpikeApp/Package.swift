@@ -3,11 +3,11 @@ import PackageDescription
 
 let package = Package(
     name: "Spike",
-    dependencies: [.package(path: "../..")],
+    dependencies: [.package(name: "wasm-split", path: "../..")],
     targets: [
         .executableTarget(
             name: "App",
-            dependencies: ["TestHooks", .product(name: "WasmSplit", package: "swift-wasm-split")],
+            dependencies: ["TestHooks", .product(name: "WasmSplit", package: "wasm-split")],
             swiftSettings: [
                 .enableExperimentalFeature("Extern"),
                 .enableExperimentalFeature("Embedded"),

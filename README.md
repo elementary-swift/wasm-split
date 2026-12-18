@@ -1,4 +1,7 @@
-# swift-wasm-split
+# wasm-split
+
+> [!WARNING]
+> Experimental. The API, CLI and output format may change in any release.
 
 Code splitting for Embedded Swift web apps. Mark a function or view with `@WasmSplit`, and its code moves into a
 separate `.wasm` file that is downloaded the first time it's used.
@@ -37,12 +40,27 @@ swift package wasm-split    # → .build/plugins/WasmSplitPlugin/outputs/Package
 The output is a drop-in for PackageToJS's: the page loads the app with the same `init()`, and split modules are fetched
 on their own.
 
+## Demo
+
+[`Examples/LazyDemo`](Examples/LazyDemo): an ElementaryUI app where every page is its own module.
+
+| gzip, after `wasm-opt` | |
+| --- | --- |
+| unsplit `App.wasm` | 527 KB at startup |
+| split `App.wasm` | 232 KB at startup |
+| home page | 14 KB at startup on `/` |
+| other pages | 75–139 KB on first visit, 2 files in parallel |
+
+```sh
+cd Examples/LazyDemo && npm install && ./build.sh && node test.mjs && npm run serve   # :8765, or /?nosplit
+```
+
 ## Setup
 
 ```swift
 .executableTarget(
     name: "App",
-    dependencies: [.product(name: "WasmSplit", package: "swift-wasm-split")],
+    dependencies: [.product(name: "WasmSplit", package: "wasm-split")],
     swiftSettings: [.enableExperimentalFeature("Extern")],                // the macro emits @_extern(wasm) imports
     linkerSettings: [.unsafeFlags(["-Xlinker", "--emit-relocs"])]          // keep the relocations for the splitter
 )
@@ -105,21 +123,6 @@ case .analytics: LazyPage($AnalyticsPage(orderCount: 8_000, seed: 2026))
 1. into main if ≤ 2% of main × `k/n` and all its callees are in main (`--main-share`);
 2. else copied into each user if `size × (k − 1)` ≤ 64 KB (`--copy-limit`): first visits don't grow;
 3. else its own file, downloaded alongside its users and instantiated before them.
-
-## Demo
-
-[`Examples/LazyDemo`](Examples/LazyDemo): an ElementaryUI app where every page is its own module.
-
-| gzip, after `wasm-opt` | |
-| --- | --- |
-| unsplit `App.wasm` | 527 KB at startup |
-| split `App.wasm` | 232 KB at startup |
-| home page | 14 KB at startup on `/` |
-| other pages | 75–139 KB on first visit, 2 files in parallel |
-
-```sh
-cd Examples/LazyDemo && npm install && ./build.sh && node test.mjs && npm run serve   # :8765, or /?nosplit
-```
 
 ## CLI and loader
 
@@ -212,7 +215,6 @@ anyway; a section would duplicate them.
   add them without API change.
 - **Data splitting:** move data used by one module into it (zero-filled in main).
 - **Content-hashed file names** and preload hints from the manifest (a cached old main breaks new split files).
-- **Naming** of the package, products and CLI.
 
 ## Development
 

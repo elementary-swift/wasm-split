@@ -9,7 +9,7 @@ let modernSwift: [SwiftSetting] = [
 ]
 
 let package = Package(
-    name: "swift-wasm-split",
+    name: "wasm-split",
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "WasmSplit", targets: ["WasmSplit"]),

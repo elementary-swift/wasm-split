@@ -5,7 +5,7 @@ enum GuideContent {
             """
             # Introduction
 
-            `swift-wasm-split` splits a **linked** WebAssembly binary into a main module and modules that are downloaded on demand.
+            `wasm-split` splits a **linked** WebAssembly binary into a main module and modules that are downloaded on demand.
 
             You mark a split point with a macro. Everything that only that function reaches moves into its own file, named after it:
 
