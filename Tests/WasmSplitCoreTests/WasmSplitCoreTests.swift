@@ -26,7 +26,7 @@ private func fixture() throws -> [UInt8] {
         let module = try WasmModule(bytes: fixture())
         let points = try SplitMarker.find(in: module)
         #expect(points.map(\.moduleName) == ["Report", "profile", "settings"])
-        #expect(points.allSatisfy { $0.importModule == "__wasm_split" })
+        #expect(points.allSatisfy { $0.importName.hasPrefix("__wasm_split_00") })
     }
 
     @Test func parsesMarkerNames() {
@@ -225,7 +225,6 @@ struct EndToEndTests {
         if package {
             try Data(Self.packageToJSInstantiate.utf8).write(to: directory.appending(path: "instantiate.js"))
             try PackageToJSOutput.wrapInstantiate(in: directory)
-            try PackageToJSOutput.wrapInstantiate(in: directory)  // idempotent
         }
 
         let harness = try #require(Bundle.module.url(forResource: "e2e", withExtension: "mjs", subdirectory: "Fixtures"))

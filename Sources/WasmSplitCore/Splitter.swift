@@ -49,13 +49,10 @@ public struct Splitter: ~Copyable {
 
         let modules = plan.moduleLoadOrder.sorted { $0.key < $1.key }
         let forwards = zip(plan.splitPoints, plan.splitPointUnits).map { point, unit in
-            LoaderEmitter.Forward(importModule: point.importModule, importName: point.importName, unit: unit, exportName: point.exportName)
-        }
-        let loaderUnits: [LoaderEmitter.UnitFile?] = plan.units.indices.map { index in
-            unitFiles[index].map { LoaderEmitter.UnitFile(file: $0, dependencies: plan.units[index].dependencies) }
+            LoaderEmitter.Forward(moduleName: point.moduleName, hash: point.hash, unit: unit)
         }
         files += try Self.loaderFiles(
-            units: loaderUnits,
+            units: unitFiles,
             modules: modules.map { ($0.key, $0.value) },
             forwards: forwards)
         return files
@@ -71,12 +68,12 @@ public struct Splitter: ~Copyable {
             units: [nil],
             modules: names.map { ($0, []) },
             forwards: points.map {
-                LoaderEmitter.Forward(importModule: $0.importModule, importName: $0.importName, unit: 0, exportName: $0.exportName)
+                LoaderEmitter.Forward(moduleName: $0.moduleName, hash: $0.hash, unit: 0)
             }))
     }
 
     private static func loaderFiles(
-        units: [LoaderEmitter.UnitFile?],
+        units: [String?],
         modules: [(name: String, loadOrder: [Int])],
         forwards: [LoaderEmitter.Forward]
     ) throws(WasmSplitError) -> [OutputFile] {

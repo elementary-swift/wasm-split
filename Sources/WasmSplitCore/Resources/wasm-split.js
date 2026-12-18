@@ -20,12 +20,27 @@ async function defaultFetchModule(url) {
   return fetch(url);
 }
 
-export function createSplitLoader(options = {}) {
-  let fetchModule = options.fetchModule ?? defaultFetchModule;
+/** Calls `create()` once per key and caches the promise; a rejected one is dropped, so the next call retries. */
+function once(cache, key, create) {
+  if (cache[key] === undefined) {
+    const promise = create();
+    cache[key] = promise;
+    promise.catch(() => {
+      if (cache[key] === promise) cache[key] = undefined;
+    });
+  }
+  return cache[key];
+}
+
+/** A split point's import (main calls it) or export (its unit defines it). */
+const splitPointName = (module, kind, hash) => `__wasm_split_00${module}00_${kind}_${hash}`;
+
+export function createSplitLoader() {
+  let fetchModule = defaultFetchModule;
   /** Everything split units may import: main's and loaded chunks' `__ws_*` exports. */
   const provided = Object.create(null);
   const instances = [];
-  const pending = [];
+  const instantiated = [];
   const compiled = [];
   const decoder = new TextDecoder();
   let main = null;
@@ -51,29 +66,18 @@ export function createSplitLoader(options = {}) {
 
   /** Downloads and compiles a unit (once). Needs no imports, so a module's units all download in parallel. */
   function compileUnit(index) {
-    if (compiled[index] === undefined) {
-      const unit = units[index];
-      const promise = compile(Promise.resolve().then(() => fetchModule(unit.url(), unit.file)));
-      promise.catch(() => {
-        if (compiled[index] === promise) compiled[index] = undefined; // allow a retry
-      });
-      compiled[index] = promise;
-    }
-    return compiled[index];
+    const unit = units[index];
+    return once(compiled, index, () => compile(Promise.resolve().then(() => fetchModule(unit.url(), unit.file))));
   }
 
-  /** Instantiates a unit after its dependencies (once). */
+  /** Instantiates a unit (once). Its dependencies come before it in every load order. */
   function instantiateUnit(index) {
-    return (pending[index] ??= (async () => {
+    return once(instantiated, index, async () => {
       if (!main) throw new Error("wasm-split: the main instance is not set; pass instrumentInstance to instantiate()");
-      for (const dep of units[index].deps) await instantiateUnit(dep);
       const instance = await WebAssembly.instantiate(await compileUnit(index), { [importModule]: provided });
       register(instance.exports);
       instances[index] = instance;
-    })().catch((error) => {
-      pending[index] = undefined; // allow a retry
-      throw error;
-    }));
+    });
   }
 
   function unitsOf(name) {
@@ -124,10 +128,11 @@ export function createSplitLoader(options = {}) {
   }
 
   function addToCoreImports(importObject) {
-    for (const [importModule, importName, unit, exportName] of forwards) {
-      (importObject[importModule] ??= {})[importName] = forwarder(unit, importName, exportName);
-    }
     const runtime = (importObject.__wasm_split ??= {});
+    for (const [module, hash, unit] of forwards) {
+      const importName = splitPointName(module, "import", hash);
+      runtime[importName] = forwarder(unit, importName, splitPointName(module, "export", hash));
+    }
     const readName = (pointer, length) => {
       const memory = main.exports[exportPrefix + "memory"] ?? main.exports.memory;
       return decoder.decode(new Uint8Array(memory.buffer, pointer, length));
@@ -153,7 +158,7 @@ export function createSplitLoader(options = {}) {
     return instance;
   }
 
-  /** Replaces how unit files are fetched, e.g. to log downloads. Call before the first load. */
+  /** Replaces how unit files are fetched, e.g. to log downloads or in tests. Call before the first load. */
   function configure({ fetchModule: fetch } = {}) {
     if (fetch) fetchModule = fetch;
   }

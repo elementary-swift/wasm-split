@@ -2,11 +2,11 @@
 /// with an imported placeholder that callers in the main module invoke.
 ///
 /// Names follow `__wasm_split_00<module>00_{import|export}_<32 hex>` (the format used by
-/// the Rust wasm-split tooling), so the two halves can be matched after linking.
+/// the Rust wasm-split tooling), so the two halves can be matched after linking. The import comes from the
+/// `__wasm_split` module.
 public struct SplitPoint: Sendable {
     public let moduleName: String
     public let hash: String
-    public let importModule: String
     public let importName: String
     public let importFunction: UInt32
     public let exportName: String
@@ -15,6 +15,8 @@ public struct SplitPoint: Sendable {
 
 enum SplitMarker {
     static let prefix = "__wasm_split_00"
+    /// The import module of split-point imports; `wasm-split.js` provides them under it.
+    static let importModule = "__wasm_split"
     static let hashLength = 32
 
     enum Kind: String { case `import`, export }
@@ -38,7 +40,7 @@ enum SplitMarker {
     static func find(in module: borrowing WasmModule) throws(WasmSplitError) -> [SplitPoint] {
         struct Key: Hashable { var module: String; var hash: String }
         var imports: [Key: (Import, UInt32)] = [:]
-        for imp in module.imports where imp.kind == .function {
+        for imp in module.imports where imp.kind == .function && imp.module == importModule {
             guard let parsed = parse(imp.name, kind: .import) else { continue }
             imports[Key(module: parsed.module, hash: parsed.hash)] = (imp, imp.index)
         }
@@ -51,7 +53,7 @@ enum SplitMarker {
             }
             points.append(SplitPoint(
                 moduleName: parsed.module, hash: parsed.hash,
-                importModule: imp.module, importName: imp.name, importFunction: importFunction,
+                importName: imp.name, importFunction: importFunction,
                 exportName: exp.name, exportFunction: exp.index))
         }
         if let (key, _) = imports.first {

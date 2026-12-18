@@ -1,7 +1,7 @@
 // End-to-end harness: instantiates <dir>/<main> with the loader and drives the fixture's split points through its
 // manually drained executor.
 // usage: node e2e.mjs <dir> <main.wasm> [loader|package]
-// - loader: createSplitLoader() with a fetchModule that records fetches and can fail one.
+// - loader: createSplitLoader(), configured with a fetchModule that records fetches and can fail one.
 // - package: <dir>/instantiate.js as wrapped by `wasm-split package`, with the shared `split` loader and its default
 //   fetch (files, in node).
 import { readFile } from "node:fs/promises";
@@ -22,7 +22,8 @@ if (mode === "package") {
   ({ split: loader } = await import(pathToFileURL(`${dir}/wasm-split.js`).href));
 } else {
   const { createSplitLoader } = await import(pathToFileURL(`${dir}/wasm-split.js`).href);
-  loader = createSplitLoader({
+  loader = createSplitLoader();
+  loader.configure({
     fetchModule: async (url, file) => {
       if (failNextFetch) {
         failNextFetch = false;
@@ -73,7 +74,8 @@ result.fetched = fetched;
 // A failed prefetch isn't retried by the next prefetch (e.g. hovering while offline), only by a load.
 const { createSplitLoader: createProbe } = await import(pathToFileURL(`${dir}/wasm-split.js`).href);
 let probeFetches = 0;
-const probe = createProbe({ fetchModule: async () => { probeFetches++; throw new Error("offline"); } });
+const probe = createProbe();
+probe.configure({ fetchModule: async () => { probeFetches++; throw new Error("offline"); } });
 await probe.prefetch("Report").catch(() => {});
 const afterFirstPrefetch = probeFetches;
 await probe.prefetch("Report");
