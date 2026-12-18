@@ -22,7 +22,8 @@ public struct Splitter: ~Copyable {
         guard module.hasRelocations else {
             throw WasmSplitError(
                 "the module has no relocation info: link with `-Xlinker --emit-relocs`, and don't optimize before splitting "
-                    + "(`swift package js --no-optimize`)")
+                    + "(`swift package js --no-optimize`)"
+            )
         }
         if let section = module.dataSegmentNames.first(where: { $0.hasPrefix("swift5_") }) {
             // The full Swift runtime discovers conformances and type metadata by scanning these sections,
@@ -54,7 +55,8 @@ public struct Splitter: ~Copyable {
         files += try Self.loaderFiles(
             units: unitFiles,
             modules: modules.map { ($0.key, $0.value) },
-            forwards: forwards)
+            forwards: forwards
+        )
         return files
     }
 
@@ -64,12 +66,14 @@ public struct Splitter: ~Copyable {
         let module = try WasmModule(bytes: bytes)
         let points = try SplitMarker.find(in: module)
         let names = Array(Set(points.map(\.moduleName))).sorted()
-        return [OutputFile(name: mainFileName, bytes: Emitter.withoutLinkerSections(module))] + (try loaderFiles(
-            units: [nil],
-            modules: names.map { ($0, []) },
-            forwards: points.map {
-                LoaderEmitter.Forward(moduleName: $0.moduleName, hash: $0.hash, unit: 0)
-            }))
+        return [OutputFile(name: mainFileName, bytes: Emitter.withoutLinkerSections(module))]
+            + (try loaderFiles(
+                units: [nil],
+                modules: names.map { ($0, []) },
+                forwards: points.map {
+                    LoaderEmitter.Forward(moduleName: $0.moduleName, hash: $0.hash, unit: 0)
+                }
+            ))
     }
 
     private static func loaderFiles(
@@ -79,10 +83,14 @@ public struct Splitter: ~Copyable {
     ) throws(WasmSplitError) -> [OutputFile] {
         [
             OutputFile(name: LoaderEmitter.loaderFileName, bytes: try LoaderEmitter.loader()),
-            OutputFile(name: LoaderEmitter.manifestModuleFileName,
-                       bytes: Array(LoaderEmitter.manifestModule(units: units, modules: modules, forwards: forwards).utf8)),
-            OutputFile(name: LoaderEmitter.typesFileName,
-                       bytes: Array(LoaderEmitter.typeScript(moduleNames: modules.map(\.name)).utf8)),
+            OutputFile(
+                name: LoaderEmitter.manifestModuleFileName,
+                bytes: Array(LoaderEmitter.manifestModule(units: units, modules: modules, forwards: forwards).utf8)
+            ),
+            OutputFile(
+                name: LoaderEmitter.typesFileName,
+                bytes: Array(LoaderEmitter.typeScript(moduleNames: modules.map(\.name)).utf8)
+            ),
         ]
     }
 
@@ -132,22 +140,26 @@ public struct Splitter: ~Copyable {
 
         var lines = ["code: \(totalCode) bytes total, \(movedCode) bytes moved out of main (\(percent(movedCode, totalCode)))"]
         for chunk in plan.chunks {
-            let place = switch chunk.placement {
-            case .main: "moved into main"
-            case .copied: "copied into each user"
-            case .file: "own file"
-            }
+            let place =
+                switch chunk.placement {
+                case .main: "moved into main"
+                case .copied: "copied into each user"
+                case .file: "own file"
+                }
             lines.append("  shared by \(chunk.modules.joined(separator: ", ")): \(chunk.size) bytes, \(place)")
         }
         for (index, unit) in plan.units.enumerated().dropFirst() {
-            let label = switch unit.kind {
-            case .main: "main"
-            case .module(let name): "module \(name)"
-            case .chunk(let names): "chunk shared by \(names.joined(separator: ", "))"
-            }
+            let label =
+                switch unit.kind {
+                case .main: "main"
+                case .module(let name): "module \(name)"
+                case .chunk(let names): "chunk shared by \(names.joined(separator: ", "))"
+                }
             let deps = unit.dependencies.isEmpty ? "" : " (after units \(unit.dependencies.map(String.init).joined(separator: ", ")))"
             let copies = unit.copies.isEmpty ? "" : " + \(unit.copies.count) copied (\(codeSize(unit.copies)) bytes)"
-            lines.append("  [\(index)] \(unit.fileStem): \(label), \(unit.functions.count) functions, \(codeSize(unit.functions)) bytes\(copies)\(deps)")
+            lines.append(
+                "  [\(index)] \(unit.fileStem): \(label), \(unit.functions.count) functions, \(codeSize(unit.functions)) bytes\(copies)\(deps)"
+            )
         }
         lines += warnings().map { "  warning: " + $0 }
         // Split points that stayed in main, unless the warnings already covered their whole module.

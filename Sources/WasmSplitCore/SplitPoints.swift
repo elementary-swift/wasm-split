@@ -51,10 +51,16 @@ enum SplitMarker {
             guard let (imp, importFunction) = imports.removeValue(forKey: key) else {
                 throw WasmSplitError("split export \(exp.name) has no matching import")
             }
-            points.append(SplitPoint(
-                moduleName: parsed.module, hash: parsed.hash,
-                importName: imp.name, importFunction: importFunction,
-                exportName: exp.name, exportFunction: exp.index))
+            points.append(
+                SplitPoint(
+                    moduleName: parsed.module,
+                    hash: parsed.hash,
+                    importName: imp.name,
+                    importFunction: importFunction,
+                    exportName: exp.name,
+                    exportFunction: exp.index
+                )
+            )
         }
         if let (key, _) = imports.first {
             throw WasmSplitError("split import for module '\(key.module)' (\(key.hash)) has no matching export")

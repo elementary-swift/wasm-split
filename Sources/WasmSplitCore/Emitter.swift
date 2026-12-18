@@ -36,7 +36,8 @@ enum Emitter {
         var exported = Set<UInt32>()
     }
 
-    static func emit(module: borrowing WasmModule, plan: SplitPlan, graph: borrowing DependencyGraph) throws(WasmSplitError) -> EmittedUnits {
+    static func emit(module: borrowing WasmModule, plan: SplitPlan, graph: borrowing DependencyGraph) throws(WasmSplitError) -> EmittedUnits
+    {
         guard module.tables.count <= 1 else { throw WasmSplitError("modules with more than one table are not supported") }
         guard module.memories.count == 1 else { throw WasmSplitError("expected exactly one memory, found \(module.memories.count)") }
         guard !module.memories[0].shared else {
@@ -60,7 +61,9 @@ enum Emitter {
                     guard !defined.contains(target) else { continue }
                     let provider = plan.unit(of: target)
                     guard provider != SplitPlan.copiedFunction else {
-                        throw WasmSplitError("internal error: \(plan.units[unitIndex].fileStem) calls a copy of \(module.functionName(target)) it doesn't have")
+                        throw WasmSplitError(
+                            "internal error: \(plan.units[unitIndex].fileStem) calls a copy of \(module.functionName(target)) it doesn't have"
+                        )
                     }
                     needed.insert(target)
                     layouts[provider].exported.insert(target)
@@ -108,7 +111,8 @@ enum Emitter {
             case SectionID.custom:
                 let name = section.customName ?? ""
                 // Debug info describes the bodies that moved out of main; it would point at `unreachable` stubs.
-                let dropped = isLinkerSection(name) || name.hasPrefix(".debug")
+                let dropped =
+                    isLinkerSection(name) || name.hasPrefix(".debug")
                     || name == "sourceMappingURL" || name == "external_debug_info"
                 if !dropped { out.append(bytes, range: section.whole) }
 
@@ -155,8 +159,11 @@ enum Emitter {
     // MARK: Split units
 
     private static func emitUnit(
-        _ unitIndex: Int, _ layout: UnitLayout,
-        module: borrowing WasmModule, plan: SplitPlan, graph: borrowing DependencyGraph
+        _ unitIndex: Int,
+        _ layout: UnitLayout,
+        module: borrowing WasmModule,
+        plan: SplitPlan,
+        graph: borrowing DependencyGraph
     ) throws(WasmSplitError) -> [UInt8] {
         let bytes = module.bytes
         let unit = plan.units[unitIndex]
@@ -281,7 +288,9 @@ enum Emitter {
                         let target = module.symbols[Int(reloc.index)].index
                         let index = localIndex[Int(target)]
                         guard index != none else {
-                            throw WasmSplitError("internal error: no local index for \(module.functionName(target)) in unit \(unit.fileStem)")
+                            throw WasmSplitError(
+                                "internal error: no local index for \(module.functionName(target)) in unit \(unit.fileStem)"
+                            )
                         }
                         if reloc.type == .functionIndexLEB {
                             try w.patchPadded5(at: base + reloc.offset, value: index)
@@ -290,9 +299,9 @@ enum Emitter {
                         }
                     // Index spaces, the table layout and data are identical in split units.
                     case .typeIndexLEB, .globalIndexLEB, .globalIndexI32, .tableNumberLEB,
-                         .tableIndexSLEB, .tableIndexI32, .tableIndexRelSLEB, .tableIndexSLEB64, .tableIndexI64, .tableIndexRelSLEB64,
-                         .memoryAddrLEB, .memoryAddrSLEB, .memoryAddrI32, .memoryAddrRelSLEB, .memoryAddrLEB64, .memoryAddrSLEB64,
-                         .memoryAddrI64, .memoryAddrRelSLEB64, .memoryAddrTLSSLEB, .memoryAddrLocRelI32, .memoryAddrTLSSLEB64:
+                        .tableIndexSLEB, .tableIndexI32, .tableIndexRelSLEB, .tableIndexSLEB64, .tableIndexI64, .tableIndexRelSLEB64,
+                        .memoryAddrLEB, .memoryAddrSLEB, .memoryAddrI32, .memoryAddrRelSLEB, .memoryAddrLEB64, .memoryAddrSLEB64,
+                        .memoryAddrI64, .memoryAddrRelSLEB64, .memoryAddrTLSSLEB, .memoryAddrLocRelI32, .memoryAddrTLSSLEB64:
                         break
                     case .functionOffsetI32, .functionOffsetI64, .sectionOffsetI32, .tagIndexLEB:
                         throw WasmSplitError("unsupported relocation \(reloc.type) in moved function \(module.functionName(function))")

@@ -59,7 +59,8 @@ let package = Package(
         .plugin(
             name: "WasmSplitPlugin",
             capability: .command(
-                intent: .custom(verb: "wasm-split", description: "Split the package built by `swift package js`")),
+                intent: .custom(verb: "wasm-split", description: "Split the package built by `swift package js`")
+            ),
             dependencies: ["wasm-split"]
         ),
         .testTarget(

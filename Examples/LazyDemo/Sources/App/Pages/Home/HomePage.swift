@@ -30,7 +30,9 @@ struct HomePage {
                 article(.class("card")) {
                     h3 { page.route.title }
                     p { page.summary }
-                    p(.class("muted")) { "Module "; code { page.route.module.name } }
+                    p(.class("muted")) {
+                        "Module "; code { page.route.module.name }
+                    }
                 }
             }
         }

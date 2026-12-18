@@ -37,7 +37,9 @@ struct SpreadsheetPage {
         select(
             CellRef(
                 column: min(max(selected.column + dColumn, 0), Sheet.columns - 1),
-                row: min(max(selected.row + dRow, 0), Sheet.rows - 1)))
+                row: min(max(selected.row + dRow, 0), Sheet.rows - 1)
+            )
+        )
     }
 
     var body: some View {

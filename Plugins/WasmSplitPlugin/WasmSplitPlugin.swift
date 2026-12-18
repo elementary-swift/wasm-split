@@ -14,18 +14,22 @@ struct WasmSplitPlugin: CommandPlugin {
         // The work directory is .build/plugins/<plugin>/outputs, like PackageToJS's.
         let workDirectory = context.pluginWorkDirectoryURL
         let plugins = workDirectory.deletingLastPathComponent().deletingLastPathComponent()
-        let input = extractor.extractOption(named: "input").last
+        let input =
+            extractor.extractOption(named: "input").last
             .map { URL(filePath: $0, relativeTo: context.package.directoryURL) }
             ?? plugins.appending(path: "PackageToJS/outputs/Package")
-        let output = extractor.extractOption(named: "output").last
+        let output =
+            extractor.extractOption(named: "output").last
             .map { URL(filePath: $0, relativeTo: context.package.directoryURL) }
             ?? workDirectory.appending(path: "Package")
 
         guard FileManager.default.fileExists(atPath: input.appending(path: "package.json").path) else {
-            Diagnostics.error("""
+            Diagnostics.error(
+                """
                 no PackageToJS package at \(input.path); build one first with \
                 `swift package --swift-sdk <sdk> js -c release --no-optimize`, or pass --input
-                """)
+                """
+            )
             return
         }
 
@@ -34,10 +38,12 @@ struct WasmSplitPlugin: CommandPlugin {
         if !output.standardizedFileURL.path.hasPrefix(workDirectory.standardizedFileURL.path + "/"),
             !Self.canWrite(next: output)
         {
-            Diagnostics.error("""
+            Diagnostics.error(
+                """
                 can't write \(output.path): run `swift package --allow-writing-to-package-directory wasm-split ...`, \
                 or leave out --output and use \(workDirectory.appending(path: "Package").path)
-                """)
+                """
+            )
             return
         }
 

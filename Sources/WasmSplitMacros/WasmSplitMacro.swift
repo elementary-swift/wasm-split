@@ -84,7 +84,8 @@ struct SplitFunction {
 
         // `$f` is as visible as `f` (a file-scope `private` is `fileprivate`).
         let access = SplitPointCode.modifier(
-            rank: max(SplitPointCode.accessRank(SplitPointCode.access(function.modifiers)?.name.text), 1))
+            rank: max(SplitPointCode.accessRank(SplitPointCode.access(function.modifiers)?.name.text), 1)
+        )
         self.access = access
         let attributes = SplitPointCode.attributes(function.attributes, named: "discardableResult")
         availability = SplitPointCode.attributes(function.attributes, named: "available")
@@ -94,9 +95,14 @@ struct SplitFunction {
         let qualifier = module.isEmpty ? "" : module + "::"
         let call = "\(qualifier)\(function.name.trimmedDescription)(\(parameters.map(\.argument).joined(separator: ", ")))"
         entry = SplitPointCode.Entry(
-            parameters: parameters, isAsync: effects.isAsync, throwsClause: effects.throwsClause,
-            resultType: signature.returnClause?.type.trimmedDescription ?? "Void", access: access, attributes: attributes,
-            call: call)
+            parameters: parameters,
+            isAsync: effects.isAsync,
+            throwsClause: effects.throwsClause,
+            resultType: signature.returnClause?.type.trimmedDescription ?? "Void",
+            access: access,
+            attributes: attributes,
+            call: call
+        )
 
         let labels = parameters.map { ($0.label ?? "_") + ":" }.joined()
         hash = SplitPointCode.hash("\(SplitPointCode.fileID(of: function, in: context))|\(name)(\(labels))")
@@ -116,7 +122,8 @@ struct MacroError: Error {
         diagnostic = Diagnostic(
             node: node,
             message: Message(message: message, severity: .error, id: "error"),
-            notes: note.map { [Note(node: $0.node, message: Message(message: $0.message, severity: .note, id: "note"))] } ?? [])
+            notes: note.map { [Note(node: $0.node, message: Message(message: $0.message, severity: .note, id: "note"))] } ?? []
+        )
     }
 
     struct Message: DiagnosticMessage, NoteMessage {

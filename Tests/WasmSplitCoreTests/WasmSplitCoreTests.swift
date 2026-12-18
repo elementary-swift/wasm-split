@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import WasmSplitCore
 
 private func fixture() throws -> [UInt8] {
@@ -93,12 +94,14 @@ private func fixture() throws -> [UInt8] {
     @Test func placesFunctionsByReachability() throws {
         let splitter = try Splitter(wasm: fixture(), options: .separateChunks)
         let plan = splitter.plan
-        #expect(plan.units.map(\.kind) == [
-            .main, .module("Report"), .module("profile"), .module("settings"),
-            .chunk(["Report", "profile", "settings"]), .chunk(["Report", "settings"]),
-        ])
-        #expect(try unitName(of: "$e3App12sharedHelperyS2iF", splitter) == "main")       // also called by main
-        #expect(try unitName(of: "$e3App11splitSharedyS2iF", splitter) == "chunk0")      // all three splits
+        #expect(
+            plan.units.map(\.kind) == [
+                .main, .module("Report"), .module("profile"), .module("settings"),
+                .chunk(["Report", "profile", "settings"]), .chunk(["Report", "settings"]),
+            ]
+        )
+        #expect(try unitName(of: "$e3App12sharedHelperyS2iF", splitter) == "main")  // also called by main
+        #expect(try unitName(of: "$e3App11splitSharedyS2iF", splitter) == "chunk0")  // all three splits
         #expect(try unitName(of: "$e3App11profileOnlyyS2iF", splitter) == "profile")
         #expect(try unitName(of: "$e3App4pickyS2icSiF", splitter) == "settings")
         #expect(try unitName(of: "$e3App4pickyS2icSiFS2icfU0_", splitter) == "settings")  // via a GOT global
@@ -133,8 +136,12 @@ private func fixture() throws -> [UInt8] {
         #expect(plan.unit(of: shared) == SplitPlan.copiedFunction)
         #expect(plan.moduleLoadOrder == ["Report": [1], "profile": [2], "settings": [3]])
         let files = try splitter.split(mainFileName: "App.wasm")
-        #expect(files.map(\.name) == ["App.wasm", "App.Report.wasm", "App.profile.wasm", "App.settings.wasm",
-                                     "wasm-split.js", "wasm-split-manifest.js", "wasm-split.d.ts"])
+        #expect(
+            files.map(\.name) == [
+                "App.wasm", "App.Report.wasm", "App.profile.wasm", "App.settings.wasm",
+                "wasm-split.js", "wasm-split-manifest.js", "wasm-split.d.ts",
+            ]
+        )
     }
 
     @Test func pinsLinkerSynthesizedBodies() throws {
@@ -146,10 +153,12 @@ private func fixture() throws -> [UInt8] {
     @Test func emittedUnitsAreSelfConsistent() throws {
         let splitter = try Splitter(wasm: fixture(), options: .separateChunks)
         let files = try splitter.split(mainFileName: "App.wasm")
-        #expect(files.map(\.name) == [
-            "App.wasm", "App.Report.wasm", "App.profile.wasm", "App.settings.wasm", "App.chunk0.wasm", "App.chunk1.wasm",
-            "wasm-split.js", "wasm-split-manifest.js", "wasm-split.d.ts",
-        ])
+        #expect(
+            files.map(\.name) == [
+                "App.wasm", "App.Report.wasm", "App.profile.wasm", "App.settings.wasm", "App.chunk0.wasm", "App.chunk1.wasm",
+                "wasm-split.js", "wasm-split-manifest.js", "wasm-split.d.ts",
+            ]
+        )
         // Every emitted wasm must parse back; main keeps all function indices.
         let original = try WasmModule(bytes: fixture())
         let (originalFunctions, originalGlobals) = (original.functionCount, original.globals.count)
@@ -188,7 +197,8 @@ private let nodeExecutable: String? = {
 struct EndToEndTests {
     struct Result: Decodable, Equatable {
         enum Value: Decodable, Equatable {
-            case number(Int32), failed
+            case number(Int32)
+            case failed
             init(from decoder: any Decoder) throws {
                 let container = try decoder.singleValueContainer()
                 self = (try? container.decode(Int32.self)).map(Value.number) ?? .failed
@@ -241,9 +251,12 @@ struct EndToEndTests {
     }
 
     @Test(arguments: [
-        (SplitOptions.separateChunks, [
-            "App.chunk0.wasm", "App.chunk1.wasm", "App.settings.wasm", "!App.profile.wasm", "App.profile.wasm", "App.Report.wasm",
-        ]),
+        (
+            SplitOptions.separateChunks,
+            [
+                "App.chunk0.wasm", "App.chunk1.wasm", "App.settings.wasm", "!App.profile.wasm", "App.profile.wasm", "App.Report.wasm",
+            ]
+        ),
         (SplitOptions(mainShare: 0), ["App.settings.wasm", "!App.profile.wasm", "App.profile.wasm", "App.Report.wasm"]),  // copied
         (SplitOptions(), ["App.settings.wasm", "!App.profile.wasm", "App.profile.wasm", "App.Report.wasm"]),  // moved into main
     ])

@@ -19,7 +19,8 @@ struct LineChart {
                 + Format.fixed(point.y, decimals: 1, grouping: false)
         }.joined(separator: " ")
         let baseline = Format.fixed(Self.height - Self.padding, decimals: 1, grouping: false)
-        let area = line + " L" + Format.fixed(points.last?.x ?? 0, decimals: 1, grouping: false) + " " + baseline + " L"
+        let area =
+            line + " L" + Format.fixed(points.last?.x ?? 0, decimals: 1, grouping: false) + " " + baseline + " L"
             + Format.fixed(Self.padding, decimals: 1, grouping: false) + " " + baseline + " Z"
 
         SVG.svg(.viewBox(0, 0, .init(Self.width), .init(Self.height)), .class("chart")) {
@@ -50,7 +51,8 @@ struct BarChart {
                 div(.class("bar-row")) {
                     span(.class("bar-label")) { item.label }
                     div(.class("bar-track")) {
-                        div(.class("bar"), .style(["width": Format.fixed(item.value / maximum * 100, decimals: 1, grouping: false) + "%"])) {}
+                        div(.class("bar"), .style(["width": Format.fixed(item.value / maximum * 100, decimals: 1, grouping: false) + "%"]))
+                        {}
                     }
                     span(.class("bar-value")) { Format.currency(item.value) }
                 }

@@ -7,20 +7,27 @@ struct WasmSplitCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "wasm-split",
         abstract: "Split a linked Swift wasm module at its @WasmSplit boundaries.",
-        subcommands: [Package.self, Split.self])
+        subcommands: [Package.self, Split.self]
+    )
 }
 
 struct PlacementOptions: ParsableArguments {
-    @Option(help: ArgumentHelp(
-        "Move code shared by k of n split modules into main if it is at most this percentage of main's size × k/n.",
-        valueName: "percent"))
+    @Option(
+        help: ArgumentHelp(
+            "Move code shared by k of n split modules into main if it is at most this percentage of main's size × k/n.",
+            valueName: "percent"
+        )
+    )
     var mainShare: Percent = Percent(SplitOptions().mainShare)
 
-    @Option(help: ArgumentHelp(
-        "Otherwise copy it into each module using it if size × (k − 1) is at most this many bytes of code "
-            + "(before wasm-opt), e.g. 64K. Larger shared code gets its own file. "
-            + "`--main-share 0 --copy-limit 0` keeps every chunk.",
-        valueName: "bytes"))
+    @Option(
+        help: ArgumentHelp(
+            "Otherwise copy it into each module using it if size × (k − 1) is at most this many bytes of code "
+                + "(before wasm-opt), e.g. 64K. Larger shared code gets its own file. "
+                + "`--main-share 0 --copy-limit 0` keeps every chunk.",
+            valueName: "bytes"
+        )
+    )
     var copyLimit: ByteCount = ByteCount(SplitOptions().copyLimit)
 
     @Flag(name: .shortAndLong, help: "Print where code went and what is pinned to main.") var verbose = false
@@ -50,7 +57,8 @@ struct Package: ParsableCommand {
             Copies the package, splits its wasm, runs wasm-opt on every .wasm, adds the loader, and wraps \
             instantiate.js so the package's usual init() loads split modules on demand. Build the input with \
             `swift package js --no-optimize` and link with `-Xlinker --emit-relocs`.
-            """)
+            """
+    )
 
     @Argument(help: "The PackageToJS output directory, e.g. .build/plugins/PackageToJS/outputs/Package.") var input: String
     @Argument(help: "Where to write the split package (replaced).") var output: String
@@ -77,7 +85,8 @@ struct Package: ParsableCommand {
         try fileManager.copyItem(at: source, to: destination)
 
         let bytes = [UInt8](try Data(contentsOf: source.appending(path: mainFileName)))
-        let files = noSplit
+        let files =
+            noSplit
             ? try Splitter.unsplit(wasm: bytes, mainFileName: mainFileName)
             : try placement.split(bytes, mainFileName: mainFileName)
         for file in files { try Data(file.bytes).write(to: destination.appending(path: file.name)) }
@@ -117,7 +126,8 @@ struct Package: ParsableCommand {
 struct Split: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Write the main module, one module per split unit, and the loader files.",
-        discussion: "The input must be linked with `-Xlinker --emit-relocs`. Run wasm-opt on the outputs afterwards.")
+        discussion: "The input must be linked with `-Xlinker --emit-relocs`. Run wasm-opt on the outputs afterwards."
+    )
 
     @Argument(help: "The linked module.") var input: String
     @Argument(help: "Where to write the outputs.") var outputDirectory: String
@@ -128,7 +138,8 @@ struct Split: ParsableCommand {
     func run() throws {
         let mainFileName = mainName ?? URL(filePath: input).lastPathComponent
         let bytes = [UInt8](try Data(contentsOf: URL(filePath: input)))
-        let files = noSplit
+        let files =
+            noSplit
             ? try Splitter.unsplit(wasm: bytes, mainFileName: mainFileName)
             : try placement.split(bytes, mainFileName: mainFileName)
         let directory = URL(filePath: outputDirectory, directoryHint: .isDirectory)
@@ -159,11 +170,12 @@ struct ByteCount: ExpressibleByArgument {
     var bytes: Int
     init(_ bytes: Int) { self.bytes = bytes }
     init?(argument: String) {
-        let multiplier = switch argument.last?.uppercased() {
-        case "K": 1024
-        case "M": 1024 * 1024
-        default: 1
-        }
+        let multiplier =
+            switch argument.last?.uppercased() {
+            case "K": 1024
+            case "M": 1024 * 1024
+            default: 1
+            }
         guard let value = Int(multiplier == 1 ? argument : String(argument.dropLast())), value >= 0 else { return nil }
         let (product, overflow) = value.multipliedReportingOverflow(by: multiplier)
         guard !overflow else { return nil }

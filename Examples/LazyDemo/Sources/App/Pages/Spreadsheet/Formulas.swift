@@ -53,7 +53,7 @@ struct FormulaParser {
             index += 1
             var code = op
             // Two-byte comparisons are encoded as their first byte plus a flag bit.
-            if (op == UInt8(ascii: "<") || op == UInt8(ascii: ">")), index < bytes.count, bytes[index] == UInt8(ascii: "=") {
+            if op == UInt8(ascii: "<") || op == UInt8(ascii: ">"), index < bytes.count, bytes[index] == UInt8(ascii: "=") {
                 index += 1
                 code |= 0x80
             } else if op == UInt8(ascii: "<"), index < bytes.count, bytes[index] == UInt8(ascii: ">") {
@@ -111,7 +111,10 @@ struct FormulaParser {
     }
 
     private mutating func number() -> Double {
-        var whole = 0.0, fraction = 0.0, scale = 1.0, seenDot = false
+        var whole = 0.0
+        var fraction = 0.0
+        var scale = 1.0
+        var seenDot = false
         while index < bytes.count, isDigit(bytes[index]) || (!seenDot && bytes[index] == UInt8(ascii: ".")) {
             let byte = bytes[index]
             if byte == UInt8(ascii: ".") {
@@ -232,7 +235,8 @@ struct Evaluator {
             let value = try evaluate(operand)
             return op == UInt8(ascii: "-") ? -value : value
         case .binary(let op, let lhs, let rhs):
-            let a = try evaluate(lhs), b = try evaluate(rhs)
+            let a = try evaluate(lhs)
+            let b = try evaluate(rhs)
             switch op {
             case UInt8(ascii: "+"): return a + b
             case UInt8(ascii: "-"): return a - b
