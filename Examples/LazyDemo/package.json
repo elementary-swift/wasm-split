@@ -2,15 +2,17 @@
   "name": "lazy-demo",
   "private": true,
   "type": "module",
-  "scripts": {
-    "build": "./build.sh",
-    "test": "node test.mjs",
-    "serve": "serve -l 8765"
-  },
-  "devDependencies": {
-    "serve": "^14.2.8"
-  },
   "dependencies": {
     "uwasi": "^1.6.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "@elementary-swift/vite-plugin-swift-wasm": "~0.3.0",
+    "vite": "^8.4.4"
   }
 }

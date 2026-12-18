@@ -52,7 +52,7 @@ on their own.
 | other pages | 75–139 KB on first visit, 2 files in parallel |
 
 ```sh
-cd Examples/LazyDemo && npm install && ./build.sh && node test.mjs && npm run serve   # :8765, or /?nosplit
+cd Examples/LazyDemo && npm install && npm run build && npm test && npm run preview
 ```
 
 ## Setup

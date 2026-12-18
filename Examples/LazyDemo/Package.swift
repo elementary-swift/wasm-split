@@ -22,8 +22,7 @@ let package = Package(
             swiftSettings: [.enableExperimentalFeature("Extern")],
             linkerSettings: [
                 // Keep the symbol table and relocations: wasm-split needs them.
-                .unsafeFlags(["-Xlinker", "--emit-relocs"]),
-                .unsafeFlags(["-Xlinker", "-lswiftUnicodeDataTables"]),
+                .unsafeFlags(["-Xlinker", "--emit-relocs"])
             ]
         )
     ],

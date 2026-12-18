@@ -6,9 +6,10 @@ frame: the tab bar, the router and the loading UI.
 
 ```sh
 npm install
-./build.sh         # needs the Embedded wasm Swift SDK (SWIFT_SDK_ID) and wasm-opt
-node test.mjs      # validates the outputs and load orders, prints download sizes
-npm run serve      # http://localhost:8765, or /?nosplit for the unsplit build
+npm run dev        # full Swift debug build, unsplit, rebuilds on save
+npm run build      # Embedded Swift, split, into dist/; needs the Embedded wasm Swift SDK and wasm-opt
+npm test           # validates the outputs and load orders, prints download sizes
+npm run preview    # serves dist/
 ```
 
 The list at the bottom of the page shows each download.
@@ -72,13 +73,19 @@ Sources/App/                  everything outside Pages/ and Shared/ stays in App
 
 Each page folder starts with its `@WasmSplit` view (`GuidePage.swift`, …); the other files are what that view
 uses. Folders don't decide what goes where: `wasm-split` follows the calls from each split point. `Shared/` code ends
-up copied into each page or in one shared chunk, depending on its size (see `./build.sh` output), so most pages
+up copied into each page or in one shared chunk, depending on its size (see `npm run build` output), so most pages
 download 2 files, in parallel.
 
 ## Build
 
-`build.sh` runs `swift package js --no-optimize --wasi-runtime uwasi`, then `swift package wasm-split` (and again with `--no-split` for
-`dist-nosplit/`). `main.js` calls the package's usual `init()`; an import map points its `uwasi` import at `node_modules`. `npm run serve` ([`serve.json`](serve.json)) answers page URLs like `/guide` with
-`index.html`, so deep links survive a reload. That's why `index.html` and `main.js` use root-absolute URLs
-(`/main.js`, `/dist/`): relative ones would resolve against `/guide/` and 404. Vite and most SPA setups do the same
-(a `/` base path plus an `index.html` fallback).
+[`vite.config.js`](vite.config.js) builds the app with
+[vite-plugin-swift-wasm](https://github.com/elementary-swift/vite-plugin-swift-wasm) (`main.js` imports
+`virtual:swift-wasm?js`), with its wasm-opt turned off: wasm-opt drops the relocations the splitter needs.
+[`vite-plugin-wasm-split.js`](vite-plugin-wasm-split.js) then runs `swift package wasm-split` on that package and points
+the import at the split copy. Vite turns every split file into a hashed asset, like the main module.
+
+`npm run dev` builds with full Swift, which can't be split: the plugin runs `wasm-split --no-split` instead, so the
+same loader runs with every page in `App.wasm`. Restart it after adding or removing a `@WasmSplit` declaration.
+
+Page URLs like `/guide` serve `index.html`, as in most SPA setups: Vite does this in dev and preview, and a static host
+needs the same fallback (e.g. Cloudflare's `not_found_handling: "single-page-application"`).

@@ -1,4 +1,3 @@
 .build/
 dist/
-dist-nosplit/
 node_modules/
