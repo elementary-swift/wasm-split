@@ -1,5 +1,7 @@
 # LazyDemo
 
+**Live: [wasm-split.examples.elementary.codes](https://wasm-split.examples.elementary.codes/)**
+
 An [ElementaryUI](https://github.com/elementary-swift/elementary-ui) app (Embedded Swift) with a page per URL. Every
 page is lazily loaded: each is its own wasm module, downloaded the first time you open it. Main holds only the app
 frame: the tab bar, the router and the loading UI.

@@ -6,6 +6,8 @@
 Code splitting for Embedded Swift web apps. Mark a function or view with `@WasmSplit`, and its code moves into a
 separate `.wasm` file that is downloaded the first time it's used.
 
+**Live demo: [wasm-split.examples.elementary.codes](https://wasm-split.examples.elementary.codes/)**
+
 ```swift
 import WasmSplit
 
@@ -42,7 +44,7 @@ on their own.
 
 ## Demo
 
-[`Examples/LazyDemo`](Examples/LazyDemo): an ElementaryUI app where every page is its own module.
+[`Examples/LazyDemo`](Examples/LazyDemo), [live here](https://wasm-split.examples.elementary.codes/): an ElementaryUI app where every page is its own module.
 
 | gzip, after `wasm-opt` | |
 | --- | --- |
