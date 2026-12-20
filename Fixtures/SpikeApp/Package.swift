@@ -14,7 +14,9 @@ let package = Package(
                 .unsafeFlags(["-wmo"]),
             ],
             linkerSettings: [
-                .unsafeFlags(["-Xlinker", "--emit-relocs", "-Xlinker", "--export=ws_exported_table", "-Xclang-linker", "-mexec-model=reactor"])
+                .unsafeFlags([
+                    "-Xlinker", "--emit-relocs", "-Xlinker", "--export=ws_exported_table", "-Xclang-linker", "-mexec-model=reactor",
+                ])
             ]
         ),
         .target(name: "TestHooks"),
