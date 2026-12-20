@@ -14,6 +14,7 @@ enum SectionID {
     static let export: UInt8 = 7
     static let element: UInt8 = 9
     static let code: UInt8 = 10
+    static let data: UInt8 = 11
 }
 
 enum ExternalKind: UInt8 {
@@ -118,6 +119,17 @@ enum RelocationType: UInt8 {
 
     /// The relocation refers to a function symbol by index (a direct reference that must be renumbered).
     var isFunctionIndex: Bool { self == .functionIndexLEB || self == .functionIndexI32 }
+
+    /// The relocated field holds a data symbol's address plus the addend (possibly relative to a base).
+    var isMemoryAddress: Bool {
+        switch self {
+        case .memoryAddrLEB, .memoryAddrSLEB, .memoryAddrI32, .memoryAddrRelSLEB, .memoryAddrLEB64, .memoryAddrSLEB64,
+            .memoryAddrI64, .memoryAddrRelSLEB64, .memoryAddrTLSSLEB, .memoryAddrLocRelI32, .memoryAddrTLSSLEB64:
+            true
+        default:
+            false
+        }
+    }
 }
 
 struct Relocation {
@@ -126,6 +138,8 @@ struct Relocation {
     var offset: Int
     /// Symbol index (or type index for `typeIndexLEB`).
     var index: UInt32
+    /// Added to the symbol's address or offset (0 for types without one).
+    var addend: Int64 = 0
 }
 
 /// A function's table slot from an active element segment with a constant offset.
@@ -144,6 +158,8 @@ public struct WasmModule: ~Copyable {
     private(set) var tables: [WasmParser.TableType] = []
     private(set) var memories: [WasmParser.MemoryType] = []
     private(set) var globals: [WasmParser.GlobalType] = []
+    /// Initial value of each global that starts as an `i32.const` (imports: nil).
+    private(set) var globalInitialValues: [Int32?] = []
     private(set) var exports: [Export] = []
     private(set) var start: UInt32?
     private(set) var tableSlots: [TableSlot] = []
@@ -155,6 +171,8 @@ public struct WasmModule: ~Copyable {
     private var bodyStarts: [Int] = []
     /// Byte ranges of the data segments' contents.
     private(set) var dataSegments: [Range<Int>] = []
+    /// Memory address of each data segment: nil unless it is active in memory 0 at a constant offset.
+    private(set) var dataSegmentAddresses: [UInt32?] = []
     private(set) var symbols: [Symbol] = []
     /// Code relocations sorted by offset.
     private(set) var codeRelocations: [Relocation] = []
@@ -204,7 +222,11 @@ public struct WasmModule: ~Copyable {
             case .functionSection(let types): definedFunctionTypes = types
             case .tableSection(let entries): tables += entries.map(\.type)
             case .memorySection(let entries): memories += entries.map(\.type)
-            case .globalSection(let entries): globals += entries.map(\.type)
+            case .globalSection(let entries):
+                globals += entries.map(\.type)
+                globalInitialValues += entries.map {
+                    if $0.initializer.count == 2, case .i32Const(let value) = $0.initializer[0] { value } else { nil }
+                }
             case .exportSection(let entries): exports = entries.map(Self.export)
             case .startSection(let function): start = function
             case .elementSection(let segments): addElements(segments)
@@ -224,6 +246,12 @@ public struct WasmModule: ~Copyable {
                     case .active(let active): active.initializer.indices
                     case .passive(let contents): contents.indices
                     }
+                }
+                dataSegmentAddresses = segments.map {
+                    guard case .active(let active) = $0, active.index == 0, active.offset.count == 2,
+                        case .i32Const(let address) = active.offset[0]
+                    else { return nil }
+                    return UInt32(bitPattern: address)
                 }
             default: break
             }
@@ -311,6 +339,7 @@ public struct WasmModule: ~Copyable {
                 (kind, index) = (.memory, counts.memory); counts.memory += 1
             case .global(let type):
                 globals.append(type)
+                globalInitialValues.append(nil)
                 (kind, index) = (.global, counts.global); counts.global += 1
             case .tag:
                 (kind, index) = (.tag, counts.tag); counts.tag += 1
@@ -404,8 +433,8 @@ public struct WasmModule: ~Copyable {
             guard let type = RelocationType(rawValue: rawType) else { throw WasmSplitError("unknown relocation type \(rawType)") }
             let offset = Int(try r.u32())
             let index = try r.u32()
-            if type.hasAddend { _ = try r.sLEB64() }
-            list.append(Relocation(type: type, offset: base + offset, index: index))
+            let addend = type.hasAddend ? try r.sLEB64() : 0
+            list.append(Relocation(type: type, offset: base + offset, index: index, addend: addend))
         }
         if isCode { codeRelocations += list } else { dataRelocations += list }
     }

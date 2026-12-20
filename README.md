@@ -49,9 +49,9 @@ on their own.
 | gzip, after `wasm-opt` | |
 | --- | --- |
 | unsplit `App.wasm` | 527 KB at startup |
-| split `App.wasm` | 232 KB at startup |
-| home page | 14 KB at startup on `/` |
-| other pages | 75–139 KB on first visit, 2 files in parallel |
+| split `App.wasm` | 179 KB at startup |
+| home page | 16 KB at startup on `/` |
+| other pages | 108–181 KB on first visit, 2 files in parallel |
 
 ```sh
 cd Examples/LazyDemo && npm install && npm run build && npm run preview
@@ -136,14 +136,14 @@ case .analytics: LazyPage($AnalyticsPage(orderCount: 8_000, seed: 2026))
 2. Linked with `--emit-relocs`, the binary keeps symbols and code/data relocations. The splitter builds a dependency
    graph from them (plus GOT accesses, cross-checked against decoded calls). A function moves out only if nothing left
    in main reaches it.
-3. **Stable-index split:** main keeps every function index, table slot, global and data segment. Moved bodies become
-   `unreachable`; main exports its table, memory and globals.
-4. Split modules import all of that from main, and their element segments refill the original table slots, so function
-   pointers in main's data become valid once loaded.
+3. **Stable-index split:** main keeps every function index, table slot, global and data address. Moved bodies become
+   `unreachable`, moved data becomes zeros; main exports its table, memory and globals.
+4. Split modules import all of that from main. Their element segments refill the original table slots and their data
+   segments write the moved data back to its addresses, so pointers in main stay valid once loaded.
 5. `wasm-split.js` forwards the split-point imports to the loaded module. A module's files download and compile in
    parallel, then instantiate in order.
 
-**Shared code** (reached by `k` of `n` modules) is placed by size:
+**Shared code** (reached by `k` of `n` modules) and its data are placed by size:
 1. into main if ≤ 2% of main × `k/n` and all its callees are in main (`--main-share`);
 2. else copied into each user if `size × (k − 1)` ≤ 64 KB (`--copy-limit`): first visits don't grow;
 3. else its own file, downloaded alongside its users and instantiated before them.
@@ -171,7 +171,8 @@ split.configure({ fetchModule });     // e.g. to log downloads; before the first
 
 - Embedded Swift only: full Swift's runtime scans `swift5_*` metadata, which the analysis doesn't model.
 - No threads (shared memory). At most 64 split modules.
-- Data stays in main.
+- Data in custom sections (walked through `__start_`/`__stop_`) and data an exported global points to stay in main.
+- A load whose constant offset reaches past its symbol into another one isn't seen (undefined behavior in Swift and C).
 - Functions with references not covered by relocations stay in main (e.g. `__wasm_call_ctors`), as do those using
   `memory.init`, `table.init` or exception tags.
 
@@ -237,7 +238,6 @@ anyway; a section would duplicate them.
   module) fails at the generated call.
 - **`inout` / `borrowing` parameters:** arguments are passed at call time, so pointers through the argument slot could
   add them without API change.
-- **Data splitting:** move data used by one module into it (zero-filled in main).
 - **Content-hashed file names** and preload hints from the manifest (a cached old main breaks new split files).
 
 ## Development

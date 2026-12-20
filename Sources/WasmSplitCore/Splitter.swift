@@ -138,7 +138,12 @@ public struct Splitter: ~Copyable {
         let copied = Set(plan.units.flatMap(\.copies))
         let movedCode = plan.units.dropFirst().reduce(0) { $0 + codeSize($1.functions) } + codeSize(copied)
 
-        var lines = ["code: \(totalCode) bytes total, \(movedCode) bytes moved out of main (\(percent(movedCode, totalCode)))"]
+        let totalData = module.dataSegments.reduce(0) { $0 + $1.count }
+        let movedData = plan.movedData.reduce(0) { $0 + graph.dataBytes[$1 - graph.functionCount].range.count }
+        var lines = [
+            "code: \(totalCode) bytes total, \(movedCode) bytes moved out of main (\(percent(movedCode, totalCode)))",
+            "data: \(totalData) bytes total, \(movedData) bytes moved out of main (\(percent(movedData, totalData)))",
+        ]
         for chunk in plan.chunks {
             let place =
                 switch chunk.placement {

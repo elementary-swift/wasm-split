@@ -1,6 +1,7 @@
 // Fixture for wasm-split: two @WasmSplit function modules ("settings", sync; "profile", async) sharing a helper,
 // function pointers into split code, witness-table dispatch, a class argument moved across, and main
-// dispatching through the vtable of a class that only split code creates.
+// dispatching through the vtable of a class that only split code creates. TestHooks.c adds data that main reaches
+// without a relocation to it.
 import TestHooks
 import WasmSplit
 
@@ -70,6 +71,7 @@ func settings(_ n: Int) -> Int {
     total &+= splitShared(n) &+ pairShared(n)
     total = pick(n)(total)
     total &+= useBox(SettingsBox(n)) &+ settingsOnly(n)
+    total &+= Int(ws_registry_split_value() &+ ws_pair_hi_value() &+ ws_exported_table_value(Int32(truncatingIfNeeded: n)))
     return pick(n &+ 1)(total)
 }
 
@@ -144,6 +146,6 @@ func drain() -> Int {
 }
 
 @_expose(wasm, "runMain") @_cdecl("runMain")
-func runMain(_ n: Int) -> Int { sharedHelper(n) &+ useBox(Box()) }
+func runMain(_ n: Int) -> Int { sharedHelper(n) &+ useBox(Box()) &+ Int(ws_registry_sum() &+ ws_pair_next()) }
 
 @main struct Main { static func main() {} }
