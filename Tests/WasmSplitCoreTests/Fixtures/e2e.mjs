@@ -57,6 +57,8 @@ console.error = () => {}; // the loader logs the simulated failure
 
 const inputs = [0, 1, 2, 5, 12, 33];
 const result = { main: inputs.map((n) => instance.exports.runMain(n)) };
+// What the host reads through an exported data address, before any split module is loaded.
+result.exportedTable = [...new Int32Array(instance.exports.memory.buffer, instance.exports.ws_exported_table.value, 4)];
 result.settings = [];
 for (const n of inputs) result.settings.push(await run(0, n));
 failNextFetch = mode === "loader";

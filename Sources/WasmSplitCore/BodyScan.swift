@@ -17,7 +17,7 @@ struct BodyScan: InstructionVisitor {
     var functionReferences: [FunctionReference] = []
     /// `ref.func` targets (they need a declarative element segment in the unit that defines the instruction).
     var refFuncTargets: [UInt32] = []
-    /// `memory.init` / `data.drop`: data segments are never moved, so such bodies must stay in main.
+    /// `memory.init` / `data.drop` refer to main's data segments by index, so such bodies stay in main.
     var usesDataSegments = false
     /// `table.init` / `elem.drop`: element segments live in main.
     var usesElementSegments = false

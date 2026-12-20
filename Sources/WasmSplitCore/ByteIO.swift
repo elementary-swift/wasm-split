@@ -189,6 +189,10 @@ struct ByteWriter: ~Copyable {
         try LEB.patchUInt32LE(&bytes, at: offset, value: value)
     }
 
+    mutating func zero(_ range: Range<Int>) {
+        for i in range { bytes[i] = 0 }
+    }
+
     consuming func finish() -> [UInt8] { bytes }
 }
 

@@ -1,9 +1,10 @@
 // Emits the patched main module and one module per split unit.
 //
-// "Stable-index" scheme: main keeps every function index, table slot, global and data
-// segment. Moved bodies become `unreachable`, and main gains exports for everything the
-// split units need. Split units import memory, table and all globals (same order => same
-// indices) and only need their direct function references renumbered.
+// "Stable-index" scheme: main keeps every function index, table slot, global, data segment and
+// address. Moved bodies become `unreachable` and moved data becomes zeros, and main gains exports
+// for everything the split units need. Split units import memory, table and all globals (same
+// order => same indices), only need their direct function references renumbered, and write
+// their data back to its original addresses when instantiated.
 
 import WasmParser
 
@@ -76,7 +77,11 @@ enum Emitter {
         for unitIndex in plan.units.indices.dropFirst() {
             units.append(try emitUnit(unitIndex, layouts[unitIndex], module: module, plan: plan, graph: graph))
         }
-        return EmittedUnits(main: try emitMain(module: module, plan: plan, exported: layouts[0].exported), units: units)
+        let movedData = plan.movedData.map { graph.dataBytes[$0 - graph.functionCount].range }
+        return EmittedUnits(
+            main: try emitMain(module: module, plan: plan, exported: layouts[0].exported, movedData: movedData),
+            units: units
+        )
     }
 
     // MARK: Main
@@ -98,7 +103,12 @@ enum Emitter {
         return out.finish()
     }
 
-    private static func emitMain(module: borrowing WasmModule, plan: SplitPlan, exported: Set<UInt32>) throws(WasmSplitError) -> [UInt8] {
+    private static func emitMain(
+        module: borrowing WasmModule,
+        plan: SplitPlan,
+        exported: Set<UInt32>,
+        movedData: [Range<Int>]
+    ) throws(WasmSplitError) -> [UInt8] {
         let bytes = module.bytes
         var out = ByteWriter(capacity: bytes.count)
         out.append(bytes, range: 0..<8)
@@ -148,6 +158,12 @@ enum Emitter {
                         }
                     }
                 }
+
+            case SectionID.data:
+                // Zeros, so wasm-opt's memory packing drops them. The segments and their addresses stay.
+                let base = out.count - section.whole.lowerBound
+                out.append(bytes, range: section.whole)
+                for range in movedData { out.zero((range.lowerBound + base)..<(range.upperBound + base)) }
 
             default:
                 out.append(bytes, range: section.whole)
@@ -310,6 +326,23 @@ enum Emitter {
             }
         }
 
+        // Data, at its original addresses. Zero runs are left out: main has zeros there, and nothing else wrote
+        // there before this unit (only its code knows the addresses).
+        let segments = dataSegments(of: unit.data + unit.dataCopies, module: module, graph: graph)
+        if !segments.isEmpty {
+            out.section(SectionID.data) { w in
+                w.u32(UInt32(segments.count))
+                for segment in segments {
+                    w.u32(0)  // active, memory 0
+                    w.byte(0x41)
+                    w.s32(Int32(bitPattern: segment.address))
+                    w.byte(0x0B)
+                    w.u32(UInt32(segment.bytes.count))
+                    w.append(bytes, range: segment.bytes)
+                }
+            }
+        }
+
         // Function names, for stack traces and profiling.
         out.section(SectionID.custom) { w in
             w.name("name")
@@ -326,5 +359,46 @@ enum Emitter {
             out.append(bytes, range: section.whole)
         }
         return out.finish()
+    }
+
+    /// Splitting at a zero run shorter than this costs more in segment headers than it saves.
+    static let minZeroRun = 16
+
+    /// Active segments for `nodes`' bytes: overlapping and adjacent symbols merged, split at zero runs.
+    static func dataSegments(
+        of nodes: [Int],
+        module: borrowing WasmModule,
+        graph: borrowing DependencyGraph
+    ) -> [(address: UInt32, bytes: Range<Int>)] {
+        let ranges = nodes.map { graph.dataBytes[$0 - graph.functionCount] }.sorted { $0.range.lowerBound < $1.range.lowerBound }
+        var merged: [(range: Range<Int>, segment: Int)] = []
+        for entry in ranges {
+            // Ranges of different segments never touch: each segment's contents follow its own header.
+            if let last = merged.last, entry.range.lowerBound <= last.range.upperBound {
+                merged[merged.count - 1].range = last.range.lowerBound..<max(last.range.upperBound, entry.range.upperBound)
+            } else {
+                merged.append(entry)
+            }
+        }
+        let bytes = module.bytes
+        var segments: [(address: UInt32, bytes: Range<Int>)] = []
+        for (range, segment) in merged {
+            let base = module.dataSegmentAddresses[segment]!
+            let segmentStart = module.dataSegments[segment].lowerBound
+            var i = range.lowerBound
+            while i < range.upperBound {
+                while i < range.upperBound, bytes[i] == 0 { i += 1 }
+                guard i < range.upperBound else { break }
+                let start = i
+                var end = i  // after the last nonzero byte so far
+                while i < range.upperBound, i - end < minZeroRun {
+                    if bytes[i] != 0 { end = i + 1 }
+                    i += 1
+                }
+                segments.append((base + UInt32(start - segmentStart), start..<end))
+                i = end
+            }
+        }
+        return segments
     }
 }

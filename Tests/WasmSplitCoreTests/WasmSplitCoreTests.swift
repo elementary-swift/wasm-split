@@ -144,6 +144,70 @@ private func fixture() throws -> [UInt8] {
         )
     }
 
+    /// Memory after instantiating `module`'s active data segments.
+    private func memoryImage(_ module: borrowing WasmModule, onto image: inout [UInt8]) {
+        for (segment, address) in zip(module.dataSegments, module.dataSegmentAddresses) {
+            let address = Int(try! #require(address))
+            if image.count < address + segment.count { image += repeatElement(0, count: address + segment.count - image.count) }
+            image.replaceSubrange(address..<(address + segment.count), with: module.bytes[segment])
+        }
+    }
+
+    @Test(arguments: [SplitOptions.separateChunks, SplitOptions(mainShare: 0), SplitOptions()])
+    func movesDataWithTheCodeThatUsesIt(options: SplitOptions) throws {
+        let splitter = try Splitter(wasm: fixture(), options: options)
+        let plan = splitter.plan
+        let files = try splitter.split(mainFileName: "App.wasm")
+
+        // Only settings creates a SettingsBox, so its metadata (the vtable main dispatches through) moves there.
+        let symbol = try #require(splitter.module.symbols.indices.first { splitter.module.symbolName($0) == "$e3App11SettingsBoxCMf" })
+        let node = try #require(splitter.graph.dataSymbols.firstIndex(of: symbol)) + splitter.graph.functionCount
+        let settings = try #require(plan.units.firstIndex { $0.kind == .module("settings") })
+        #expect(plan.units[settings].data.contains(node))
+        // A copy writes its data again when instantiated, so copies are read-only.
+        let readOnly = splitter.module.dataSegmentNames.indices.filter { splitter.module.dataSegmentNames[$0].hasPrefix(".rodata") }
+        #expect(
+            plan.units.allSatisfy {
+                $0.dataCopies.allSatisfy { readOnly.contains(splitter.graph.dataBytes[$0 - splitter.graph.functionCount].segment) }
+            }
+        )
+
+        // Main has zeros where moved data was; with every unit loaded, memory is as before the split.
+        var original: [UInt8] = []
+        memoryImage(splitter.module, onto: &original)
+        var memory: [UInt8] = []
+        let main = try WasmModule(bytes: files[0].bytes)
+        memoryImage(main, onto: &memory)
+        let moved = plan.movedData.map { splitter.graph.dataBytes[$0 - splitter.graph.functionCount] }
+        #expect(!moved.isEmpty)
+        for (range, segment) in moved {
+            let address =
+                Int(splitter.module.dataSegmentAddresses[segment]!) + range.lowerBound
+                - splitter.module.dataSegments[segment].lowerBound
+            #expect(memory[address..<(address + range.count)].allSatisfy { $0 == 0 })
+        }
+        for file in files[1...] where file.name.hasSuffix(".wasm") {
+            let unit = try WasmModule(bytes: file.bytes)
+            memoryImage(unit, onto: &memory)
+        }
+        #expect(memory == original)
+    }
+
+    /// Data that main reaches without a relocation to it, named only by settings code (see TestHooks.c):
+    /// in a custom section, where `ws_pair_lo + 4` lands, behind an exported global.
+    @Test(arguments: [
+        ("ws_registry_split", "ws_registry_split_value"),
+        ("ws_pair_hi", "ws_pair_hi_value"),
+        ("ws_exported_table", "ws_exported_table_value"),
+    ])
+    func keepsDataMainReachesWithoutARelocation(symbolName: String, accessor: String) throws {
+        let splitter = try Splitter(wasm: fixture())
+        #expect(try unitName(of: accessor, splitter) == "settings")
+        let symbol = try #require(splitter.module.symbols.indices.first { splitter.module.symbolName($0) == symbolName })
+        let node = try #require(splitter.graph.dataSymbols.firstIndex(of: symbol)) + splitter.graph.functionCount
+        #expect(!splitter.plan.movedData.contains(node))
+    }
+
     @Test func pinsLinkerSynthesizedBodies() throws {
         let splitter = try Splitter(wasm: fixture())
         let names = splitter.graph.pinned.map { splitter.module.functionName($0.function) }
@@ -205,6 +269,7 @@ struct EndToEndTests {
             }
         }
         var main: [Int32]
+        var exportedTable: [Int32]
         var settings: [Value]
         var profileAfterFailedFetch: Value
         var profile: [Value]
@@ -268,6 +333,7 @@ struct EndToEndTests {
         #expect(unsplit.fetched.isEmpty)
         #expect(!unsplit.settings.contains(.failed) && !unsplit.profile.contains(.failed))
         #expect(split.main == unsplit.main)
+        #expect(split.exportedTable == unsplit.exportedTable && unsplit.exportedTable == [3, 1, 4, 1])
         #expect(split.settings == unsplit.settings)
         #expect(split.profile == unsplit.profile)
         #expect(split.report == unsplit.report && !split.report.contains(.failed))

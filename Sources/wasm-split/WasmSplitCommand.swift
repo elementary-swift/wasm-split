@@ -23,7 +23,7 @@ struct PlacementOptions: ParsableArguments {
     @Option(
         help: ArgumentHelp(
             "Otherwise copy it into each module using it if size × (k − 1) is at most this many bytes of code "
-                + "(before wasm-opt), e.g. 64K. Larger shared code gets its own file. "
+                + "and data (before wasm-opt), e.g. 64K. Larger shared code gets its own file. "
                 + "`--main-share 0 --copy-limit 0` keeps every chunk.",
             valueName: "bytes"
         )

@@ -33,18 +33,19 @@ enum GuideContent {
             1. The macro adds a pair of symbols for each split point: an export that calls the function, and an import that `$settingsPage` calls.
             2. The app is linked with `--emit-relocs`, so the final binary keeps its symbol table and relocations.
             3. `wasm-split` builds a dependency graph from the relocations and moves every function that main can't reach.
-            4. Main keeps every function index, table slot and data segment. Moved bodies become `unreachable`.
+            4. Main keeps every function index, table slot and data address. Moved bodies become `unreachable`, moved data zeros.
             5. `wasm-split.js` downloads and instantiates modules, and forwards the split imports to them.
 
             ## Stable indices
 
-            Nothing in main is renumbered. That keeps function pointers in data valid: when a module loads, its element segment writes each moved function back into its **original** table slot.
+            Nothing in main is renumbered or relocated. That keeps pointers valid: when a module loads, its element segment writes each moved function back into its **original** table slot, and its data segments write moved data back to its **original** address.
 
             | Kept in main | Moved |
             | --- | --- |
             | function indices | function bodies |
             | table slots | element entries |
-            | data and globals | – |
+            | data addresses | data bytes |
+            | globals | – |
 
             ## Chunks
 
@@ -134,7 +135,6 @@ enum GuideContent {
 
             - Embedded Swift only for now: the full runtime finds metadata through sections the analysis doesn't model yet.
             - No threads (shared memory).
-            - Data stays in main. The text of this guide, for example, is in `App.wasm`, even though only this page reads it.
             - A function whose references aren't all covered by relocations stays in main, such as `__wasm_call_ctors`.
 
             ---
