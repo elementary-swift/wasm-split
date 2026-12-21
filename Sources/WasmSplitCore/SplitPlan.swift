@@ -81,9 +81,6 @@ public struct SplitPlan: Sendable {
 }
 
 extension SplitPlan {
-    /// Split modules are tracked as the bits of a `UInt64`.
-    static let maxModules = 64
-
     /// Everything that stays in main: reachable from main's roots, where every node that no split export reaches
     /// counts as a root. A function only moves if nothing that stays in main can reach it.
     /// When `parents` is non-empty (sized `nodeCount`), the search tree is recorded for explanations.
@@ -123,25 +120,22 @@ extension SplitPlan {
         var noParents: [Int32] = []
         let inMain = mainReach(module: module, graph: graph, splitPoints: splitPoints, parents: &noParents)
 
-        // Owners: the set of split modules (as bits) that reach each node without passing through main.
+        // Owners: the set of split modules (by index) that reach each node without passing through main.
         let moduleNames = Array(Set(splitPoints.map(\.moduleName))).sorted()
-        guard moduleNames.count <= maxModules else {
-            throw WasmSplitError("\(moduleNames.count) split modules; at most \(maxModules) are supported")
-        }
-        var owners = [UInt64](repeating: 0, count: graph.nodeCount)
+        var owners = [BitSet](repeating: [], count: graph.nodeCount)
         for (moduleIndex, name) in moduleNames.enumerated() {
             var visited = BitSet()
             let entries = splitPoints.lazy.filter { $0.moduleName == name }.map { Int($0.exportFunction) }
             graph.reach(from: entries, into: &visited, excluding: inMain)
-            for node in visited where node >= module.importedFunctionCount { owners[node] |= 1 << UInt64(moduleIndex) }
+            for node in visited where node >= module.importedFunctionCount { owners[node].insert(moduleIndex) }
         }
-        var groups: [UInt64: [UInt32]] = [:]
-        for function in module.importedFunctionCount..<module.functionCount where owners[function] != 0 {
+        var groups: [BitSet: [UInt32]] = [:]
+        for function in module.importedFunctionCount..<module.functionCount where !owners[function].isEmpty {
             groups[owners[function], default: []].append(UInt32(function))
         }
         // Data goes where the code that uses it goes. Aliased symbols reach each other, so they share owners.
-        var dataGroups: [UInt64: [Int]] = [:]
-        for node in graph.functionCount..<graph.nodeCount where owners[node] != 0 {
+        var dataGroups: [BitSet: [Int]] = [:]
+        for node in graph.functionCount..<graph.nodeCount where !owners[node].isEmpty {
             dataGroups[owners[node], default: []].append(node)
         }
         func dataSize(_ nodes: [Int]) -> Int { nodes.reduce(0) { $0 + graph.dataBytes[$1 - graph.functionCount].range.count } }
@@ -151,44 +145,44 @@ extension SplitPlan {
             return segment >= module.dataSegmentNames.count || !module.dataSegmentNames[segment].hasPrefix(".rodata")
         }
 
-        func members(_ set: UInt64) -> [String] { moduleNames.indices.filter { set & (1 << UInt64($0)) != 0 }.map { moduleNames[$0] } }
+        func members(_ set: BitSet) -> [String] { set.map { moduleNames[$0] } }
         /// Chunks shared by more modules first; ties by their sorted member lists.
-        func precedes(_ a: UInt64, _ b: UInt64) -> Bool {
-            if a.nonzeroBitCount != b.nonzeroBitCount { return a.nonzeroBitCount > b.nonzeroBitCount }
-            let difference = a ^ b
-            return a & (difference & (~difference &+ 1)) != 0  // the lowest differing member is in `a`
+        func precedes(_ a: BitSet, _ b: BitSet) -> Bool {
+            if a.count != b.count { return a.count > b.count }
+            guard let lowestDifference = a.symmetricDifference(b).min() else { return false }
+            return a.contains(lowestDifference)
         }
 
         // Place chunks, larger sharing sets first: a chunk only references main and chunks shared by more modules,
         // so those are decided before it.
-        let allChunkKeys = Set(groups.keys).union(dataGroups.keys).filter { $0.nonzeroBitCount > 1 }.sorted(by: precedes)
+        let allChunkKeys = Set(groups.keys).union(dataGroups.keys).filter { $0.count > 1 }.sorted(by: precedes)
         let movedSize = groups.values.reduce(0) { $0 + module.codeSize(of: $1) } + dataGroups.values.reduce(0) { $0 + dataSize($1) }
         let allCode = module.codeSize(of: module.definedFunctions.lazy.map { UInt32($0) })
         let mainSize = allCode + module.dataSegments.reduce(0) { $0 + $1.count } - movedSize
         let entryPoints = Set(splitPoints.map(\.exportFunction))
-        var placement: [UInt64: ChunkPlacement] = [:]
+        var placement: [BitSet: ChunkPlacement] = [:]
         var chunks: [Chunk] = []
         for key in allChunkKeys {
             let functions = groups[key] ?? []
             let size = module.codeSize(of: functions) + dataSize(dataGroups[key] ?? [])
-            var referenced = Set<UInt64>()
+            var referenced = Set<BitSet>()
             for function in functions {
                 let targets = graph.directReferences.successors(of: Int(function))
                 for i in targets.indices where owners[Int(targets[i])] != key { referenced.insert(owners[Int(targets[i])]) }
             }
-            referenced.remove(0)
-            let mainBudget = options.mainShare * Double(mainSize) * Double(key.nonzeroBitCount) / Double(moduleNames.count)
+            referenced.remove([])
+            let mainBudget = options.mainShare * Double(mainSize) * Double(key.count) / Double(moduleNames.count)
             let place: ChunkPlacement =
                 if Double(size) <= mainBudget, referenced.allSatisfy({ placement[$0] == .main }) { .main }
                 // A split entry point has one unit the loader forwards to, so its chunk is never copied.
-                else if size * (key.nonzeroBitCount - 1) <= options.copyLimit, !functions.contains(where: entryPoints.contains) {
+                else if size * (key.count - 1) <= options.copyLimit, !functions.contains(where: entryPoints.contains) {
                     .copied
                 } else { .file }
             placement[key] = place
             chunks.append(Chunk(modules: members(key), size: size, placement: place))
         }
         for (key, place) in placement where place == .main {
-            for function in groups.removeValue(forKey: key) ?? [] { owners[Int(function)] = 0 }
+            for function in groups.removeValue(forKey: key) ?? [] { owners[Int(function)] = [] }
             dataGroups[key] = nil
         }
         let copiedKeys = allChunkKeys.filter { placement[$0] == .copied }
@@ -218,34 +212,35 @@ extension SplitPlan {
         let chunkKeys = allChunkKeys.filter { placement[$0] == .file }
         var units = [Unit(kind: .main, fileStem: "main", functions: [], copies: [], data: [], dataCopies: [], dependencies: [])]
         var unitForModule: [Int: Int] = [:]
-        var unitForChunk: [UInt64: Int] = [:]
+        var unitForChunk: [BitSet: Int] = [:]
         // A module gets its own unit for its own functions, or for copies of chunks it uses.
         let modulesWithUnits = moduleNames.indices.filter { m in
-            groups[1 << UInt64(m)] != nil || dataGroups[1 << UInt64(m)] != nil || copiedKeys.contains { $0 & (1 << UInt64(m)) != 0 }
+            let own: BitSet = [m]
+            return groups[own] != nil || dataGroups[own] != nil || copiedKeys.contains { $0.contains(m) }
         }
         for (chunkIndex, key) in chunkKeys.enumerated() {
             unitForChunk[key] = 1 + modulesWithUnits.count + chunkIndex
         }
         /// Chunk files every module in `set` needs, excluding `set`'s own chunk.
-        func chunkDependencies(of set: UInt64) -> [Int] {
-            chunkKeys.compactMap { key in set & key == set && key != set ? unitForChunk[key] : nil }
+        func chunkDependencies(of set: BitSet) -> [Int] {
+            chunkKeys.compactMap { key in key != set && set.isSubset(of: key) ? unitForChunk[key] : nil }
         }
 
         for moduleIndex in modulesWithUnits {
-            let bit: UInt64 = 1 << UInt64(moduleIndex)
+            let own: BitSet = [moduleIndex]
             unitForModule[moduleIndex] = units.count
             units.append(
                 Unit(
                     kind: .module(moduleNames[moduleIndex]),
                     fileStem: sanitize(moduleNames[moduleIndex]),
-                    functions: groups[bit] ?? [],
+                    functions: groups[own] ?? [],
                     // Every function of a copied chunk is used by each of its modules (possibly only through data),
                     // and whatever a copied chunk calls directly is in main, a chunk file, or another copied chunk
                     // of the same module.
-                    copies: copiedKeys.filter { $0 & bit != 0 }.flatMap { groups[$0] ?? [] },
-                    data: dataGroups[bit] ?? [],
-                    dataCopies: copiedKeys.filter { $0 & bit != 0 }.flatMap { dataGroups[$0] ?? [] },
-                    dependencies: chunkDependencies(of: bit)
+                    copies: copiedKeys.filter { $0.contains(moduleIndex) }.flatMap { groups[$0] ?? [] },
+                    data: dataGroups[own] ?? [],
+                    dataCopies: copiedKeys.filter { $0.contains(moduleIndex) }.flatMap { dataGroups[$0] ?? [] },
+                    dependencies: chunkDependencies(of: own)
                 )
             )
         }
@@ -287,8 +282,7 @@ extension SplitPlan {
 
         var moduleLoadOrder: [String: [Int]] = [:]
         for (moduleIndex, name) in moduleNames.enumerated() {
-            let bit: UInt64 = 1 << UInt64(moduleIndex)
-            moduleLoadOrder[name] = unitForModule[moduleIndex].map { units[$0].dependencies + [$0] } ?? chunkDependencies(of: bit)
+            moduleLoadOrder[name] = unitForModule[moduleIndex].map { units[$0].dependencies + [$0] } ?? chunkDependencies(of: [moduleIndex])
         }
 
         return SplitPlan(

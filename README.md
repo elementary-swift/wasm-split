@@ -170,7 +170,7 @@ split.configure({ fetchModule });     // e.g. to log downloads; before the first
 ## Limitations
 
 - Embedded Swift only: full Swift's runtime scans `swift5_*` metadata, which the analysis doesn't model.
-- No threads (shared memory). At most 64 split modules.
+- No threads (shared memory).
 - Data in custom sections (walked through `__start_`/`__stop_`) and data an exported global points to stay in main.
 - A load whose constant offset reaches past its symbol into another one isn't seen (undefined behavior in Swift and C).
 - Functions with references not covered by relocations stay in main (e.g. `__wasm_call_ctors`), as do those using
