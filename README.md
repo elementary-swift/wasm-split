@@ -48,10 +48,10 @@ on their own.
 
 | gzip, after `wasm-opt` | |
 | --- | --- |
-| unsplit `App.wasm` | 527 KB at startup |
-| split `App.wasm` | 179 KB at startup |
-| home page | 16 KB at startup on `/` |
-| other pages | 108–181 KB on first visit, 2 files in parallel |
+| unsplit `App.wasm` | 528 KB at startup |
+| split `App.wasm` | 175 KB at startup |
+| home page | 15 KB at startup on `/` |
+| other pages | 107–184 KB on first visit, 2 files in parallel |
 
 ```sh
 cd Examples/LazyDemo && npm install && npm run build && npm run preview

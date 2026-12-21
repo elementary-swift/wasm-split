@@ -3,7 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lazy Demo</title>
+  <title>wasm-split demo: code splitting for Embedded Swift</title>
+  <meta name="description" content="An Embedded Swift web app where every page is its own lazily loaded .wasm module. Mark a function or view with @WasmSplit and its code downloads the first time it's used.">
+  <meta name="theme-color" content="#12151b">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="wasm-split">
+  <meta property="og:url" content="https://wasm-split.examples.elementary.codes/">
+  <meta property="og:title" content="wasm-split: code splitting for Embedded Swift">
+  <meta property="og:description" content="Mark a function or view with @WasmSplit and its code moves into its own .wasm, downloaded the first time it's used. Startup: 528 KB → 175 KB (gzip).">
+  <meta property="og:image" content="https://wasm-split.examples.elementary.codes/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="wasm-split: a @WasmSplit Swift view, and the startup App.wasm shrinking from 528 KB to 175 KB, with each page in its own .wasm loaded on demand.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>

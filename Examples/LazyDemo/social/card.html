@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!-- Source of public/og.png (1200×630): social/render.sh -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #12151b; --surface: #1b2029; --line: #2c3340; --text: #e6e8ec; --muted: #98a1b2;
+    --accent: #ff8a3d; --kw: #ff7ab2; --type: #6ea2ff; --fn: #67d9c8; --str: #f0a94b; --cm: #7a8396;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    background: radial-gradient(900px 500px at 100% 0%, #2a1a10 0%, transparent 60%), var(--bg);
+    color: var(--text); font-family: system-ui, sans-serif; padding: 56px 64px;
+    display: grid; grid-template-columns: 1fr 380px; grid-template-rows: auto 1fr auto; gap: 0 48px;
+  }
+  header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 24px; }
+  h1 { font: 700 68px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: -2px; color: var(--accent); }
+  h2 { font-size: 34px; font-weight: 600; letter-spacing: -.5px; }
+  .code {
+    margin-top: 40px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    padding: 26px 30px; font: 26px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre;
+    align-self: start;
+  }
+  .kw { color: var(--kw); } .ty { color: var(--type); } .fn { color: var(--fn); } .cm { color: var(--cm); }
+  .at { color: var(--accent); font-weight: 600; }
+  .files { margin-top: 40px; align-self: start; }
+  .label { color: var(--muted); font-size: 18px; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 600; margin-bottom: 14px; }
+  .file { display: grid; grid-template-columns: 1fr auto; font: 19px/1 ui-monospace, SFMono-Regular, Menlo, monospace; margin-bottom: 10px; }
+  .file span:last-child { color: var(--muted); }
+  .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; margin-top: 6px; background: #3a4150; }
+  .file.main .bar { background: var(--accent); }
+  .file.main span:first-child { color: var(--accent); font-weight: 700; }
+  .lazy { margin-top: 24px; }
+  .file.shared span:first-child { color: var(--muted); }
+  .gz { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .file.before span { color: #6b7385; text-decoration: line-through; text-decoration-color: #3e4452; text-decoration-thickness: 2.5px; }
+  .file.before .bar { background: #2c3340; }
+  footer { grid-column: 1 / -1; display: flex; justify-content: space-between; color: var(--muted); font-size: 22px; }
+  footer b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>wasm-split</h1>
+    <h2>Code splitting for Embedded&nbsp;Swift</h2>
+  </header>
+
+  <div class="code"><span class="at">@WasmSplit</span>(as: <span class="ty">AnyView</span>.<span class="kw">self</span>)
+<span class="at">@View</span> <span class="kw">struct</span> <span class="ty">GuidePage</span> {
+    <span class="kw">var</span> body: <span class="kw">some</span> <span class="ty">View</span> { … }
+}
+
+<span class="cm">// downloads App.GuidePage.wasm, once</span>
+<span class="kw">let</span> page = <span class="kw">try await</span> <span class="fn">$GuidePage</span>().<span class="fn">make</span>()</div>
+
+  <div class="files">
+    <div class="label">At startup <span class="gz">· gzip</span></div>
+    <div class="file before"><span>App.wasm (unsplit)</span><span>528 KB</span><div class="bar" style="width: 100%"></div></div>
+    <div class="file main"><span>App.wasm</span><span>175 KB</span><div class="bar" style="width: 33.1%"></div></div>
+    <div class="label lazy">On demand</div>
+    <div class="file"><span>App.GuidePage.wasm</span><span>112 KB</span><div class="bar" style="width: 21.2%"></div></div>
+    <div class="file"><span>App.AnalyticsPage.wasm</span><span>87 KB</span><div class="bar" style="width: 16.5%"></div></div>
+    <div class="file"><span>App.SpreadsheetPage.wasm</span><span>66 KB</span><div class="bar" style="width: 12.5%"></div></div>
+    <div class="file"><span>App.BoardPage.wasm</span><span>138 KB</span><div class="bar" style="width: 26.1%"></div></div>
+    <div class="file shared"><span>App.chunk0.wasm (shared)</span><span>39 KB</span><div class="bar" style="width: 7.4%"></div></div>
+  </div>
+
+  <footer>
+    <span>Live demo · <b>wasm-split.examples.elementary.codes</b></span>
+    <span>github.com/elementary-swift/wasm-split</span>
+  </footer>
+</body>
+</html>
