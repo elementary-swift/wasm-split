@@ -6,10 +6,8 @@ export default defineConfig({
   plugins: [
     swiftWasm({
       useEmbeddedSDK: true,
-      // wasm-opt drops the relocations wasm-split needs; wasm-split runs it after splitting.
+      // wasm-opt drops the relocations wasm-split needs; it runs wasm-opt itself, after splitting.
       useWasmOpt: false,
-      // Its preload would be the unsplit wasm, which the page no longer loads.
-      preloadWasm: false,
       js: { wasiRuntime: "uwasi" },
     }),
     wasmSplit(),

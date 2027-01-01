@@ -108,7 +108,7 @@ extension WasmSplitLazy {
 /// A split module: the one a ``WasmSplit()`` function or type moved into. Only the macros create these, as
 /// `$Name.module`.
 public struct WasmSplitModule: Sendable, Equatable {
-    /// Its file name stem, as `wasm-split.js` knows it. A `StaticString`: passed to JS and compared without allocating
+    /// Its file name stem, as the loader knows it. A `StaticString`: passed to JS and compared without allocating
     /// (`String` comparison would need the Unicode tables in Embedded Swift).
     let rawName: StaticString
 
@@ -184,7 +184,7 @@ private func _wasmSplitLoad(_ name: UnsafePointer<UInt8>, _ length: Int, _ conte
 @_extern(wasm, module: "__wasm_split", name: "prefetch")
 private func _wasmSplitPrefetch(_ name: UnsafePointer<UInt8>, _ length: Int)
 
-/// Called by `wasm-split.js` when a load started by ``WasmSplitModule/load()`` finishes.
+/// Called by the loader (`hooks.js`) when a load started by ``WasmSplitModule/load()`` finishes.
 @_expose(wasm, "__wasm_split_resume")
 @_cdecl("__wasm_split_resume")
 public func _wasmSplitResume(_ context: UnsafeMutableRawPointer, _ ok: Int32) {

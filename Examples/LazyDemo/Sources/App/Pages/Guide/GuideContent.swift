@@ -34,7 +34,7 @@ enum GuideContent {
             2. The app is linked with `--emit-relocs`, so the final binary keeps its symbol table and relocations.
             3. `wasm-split` builds a dependency graph from the relocations and moves every function that main can't reach.
             4. Main keeps every function index, table slot and data address. Moved bodies become `unreachable`, moved data zeros.
-            5. `wasm-split.js` downloads and instantiates modules, and forwards the split imports to them.
+            5. The loader, which comes with the `WasmSplit` target, downloads and instantiates modules, and forwards the split imports to them.
 
             ## Stable indices
 
@@ -94,9 +94,9 @@ enum GuideContent {
             The order of the tools matters:
 
             1. `swift package js -c release --no-optimize`: `wasm-opt` would drop the relocations.
-            2. `swift package wasm-split`: splits the wasm, runs `wasm-opt -Os` on **every** output, and wraps `instantiate.js`.
+            2. `swift package wasm-split`: splits the wasm, runs `wasm-opt -Os` on **every** output, and lists the files for the loader.
 
-            The page keeps calling the package's usual `init()`. This site is built with Vite: vite-plugin-swift-wasm runs step 1 (with its `wasm-opt` turned off), a small plugin runs step 2, and Vite emits every split file as a hashed asset.
+            JavaScriptKit's PackageToJS adds the loader to the package, so the page keeps calling the package's usual `init()`. This site is built with Vite: vite-plugin-swift-wasm runs step 1 (with its `wasm-opt` turned off), a small plugin runs step 2, and Vite emits every split file as a hashed asset.
 
             ```swift
             linkerSettings: [
@@ -104,7 +104,7 @@ enum GuideContent {
             ]
             ```
 
-            For debug builds, `swift package wasm-split --no-split` writes the same JavaScript for an unsplit module, so nothing changes between configurations. The Vite dev server uses it for its full Swift debug builds.
+            Debug builds skip step 2: the same loader finds every split point in `App.wasm`. That is how the Vite dev server runs its full Swift builds.
             """
         ),
         (
@@ -118,7 +118,7 @@ enum GuideContent {
             - `makeIfAvailable()` and `callIfAvailable` return `nil` until the module is loaded, so there is no way to call into a missing module.
             - On platforms other than wasm, `$GuidePage` calls the declaration directly.
 
-            Call `split.configure({ fetchModule })` from `wasm-split.js` to log downloads or add caching. `$GuidePage.prefetch()` (or `route.module.prefetch()`) downloads and compiles a module without running it, e.g. on hover.
+            `$GuidePage.prefetch()` (or `route.module.prefetch()`) downloads and compiles a module without running it, e.g. on hover.
 
             | Event | What happens |
             | --- | --- |

@@ -8,16 +8,15 @@
 
 import WasmParser
 
-/// Names shared between the emitted wasm and the generated loader.
+/// Names shared between the emitted wasm and the loader (`hooks.js` in `WasmSplit`).
 enum ExportNames {
-    /// Import module used by split units.
+    /// The module split units import from: the loader passes one object with main's and every loaded unit's exports.
     static let importModule = "__ws"
-    /// Prefix for exports that split units import (`__ws_` + import field name).
-    static let exportPrefix = "__ws_"
-    static let table = "table"
-    static let memory = "memory"
-    static func global(_ i: Int) -> String { "g\(i)" }
-    static func function(_ f: UInt32) -> String { "f\(f)" }
+    // Exported and imported under the same name; the prefix keeps them apart from the app's own exports.
+    static let table = "__ws_table"
+    static let memory = "__ws_memory"
+    static func global(_ i: Int) -> String { "__ws_g\(i)" }
+    static func function(_ f: UInt32) -> String { "__ws_f\(f)" }
 }
 
 struct EmittedUnits {
@@ -91,18 +90,6 @@ enum Emitter {
         name == "linking" || name.hasPrefix("reloc.")
     }
 
-    /// `module` unchanged except for its linker sections. Debug info is kept: unlike in a split main (see
-    /// `emitMain`), every body is still where the DWARF says.
-    static func withoutLinkerSections(_ module: borrowing WasmModule) -> [UInt8] {
-        let bytes = module.bytes
-        var out = ByteWriter(capacity: bytes.count)
-        out.append(bytes, range: 0..<8)
-        for section in module.sections where section.id != SectionID.custom || !isLinkerSection(section.customName ?? "") {
-            out.append(bytes, range: section.whole)
-        }
-        return out.finish()
-    }
-
     private static func emitMain(
         module: borrowing WasmModule,
         plan: SplitPlan,
@@ -130,9 +117,8 @@ enum Emitter {
                 var kept = module.exports.filter { !movedMarkerExports.contains($0.name) }
                 let existing = Set(kept.map(\.name))
                 func add(_ name: String, _ kind: ExternalKind, _ index: UInt32) throws(WasmSplitError) {
-                    let full = ExportNames.exportPrefix + name
-                    guard !existing.contains(full) else { throw WasmSplitError("export name \(full) already exists") }
-                    kept.append(Export(name: full, kind: kind, index: index))
+                    guard !existing.contains(name) else { throw WasmSplitError("export name \(name) already exists") }
+                    kept.append(Export(name: name, kind: kind, index: index))
                 }
                 if !module.tables.isEmpty { try add(ExportNames.table, .table, 0) }
                 try add(ExportNames.memory, .memory, 0)
@@ -240,7 +226,7 @@ enum Emitter {
             exports.append((point.exportName, localIndex[Int(point.exportFunction)]))
         }
         for function in layout.exported.sorted() {
-            exports.append((ExportNames.exportPrefix + ExportNames.function(function), localIndex[Int(function)]))
+            exports.append((ExportNames.function(function), localIndex[Int(function)]))
         }
         if !exports.isEmpty {
             out.section(SectionID.export) { w in

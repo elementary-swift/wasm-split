@@ -84,11 +84,10 @@ download 2 files, in parallel.
 [`vite.config.js`](vite.config.js) builds the app with
 [vite-plugin-swift-wasm](https://github.com/elementary-swift/vite-plugin-swift-wasm) (`main.js` imports
 `virtual:swift-wasm?js`), with its wasm-opt turned off: wasm-opt drops the relocations the splitter needs.
-[`vite-plugin-wasm-split.js`](vite-plugin-wasm-split.js) then runs `swift package wasm-split` on that package and points
-the import at the split copy. Vite turns every split file into a hashed asset, like the main module.
+In production builds, [`vite-plugin-wasm-split.js`](vite-plugin-wasm-split.js) then runs `swift package wasm-split` on
+that package and points the import at the split copy. Vite turns every split file into a hashed asset, like the main module.
 
-`npm run dev` builds with full Swift, which can't be split: the plugin runs `wasm-split --no-split` instead, so the
-same loader runs with every page in `App.wasm`. Restart it after adding or removing a `@WasmSplit` declaration.
+`npm run dev` builds with full Swift, which can't be split: the same loader runs with every page in `App.wasm`.
 
 Page URLs like `/guide` serve `index.html`, as in most SPA setups: Vite does this in dev and preview, and a static host
 needs the same fallback (here, [`wrangler.jsonc`](wrangler.jsonc) sets Cloudflare's `not_found_handling: "single-page-application"`).

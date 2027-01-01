@@ -15,7 +15,7 @@ public struct SplitPoint: Sendable {
 
 enum SplitMarker {
     static let prefix = "__wasm_split_00"
-    /// The import module of split-point imports; `wasm-split.js` provides them under it.
+    /// The import module of split-point imports; the loader provides them under it.
     static let importModule = "__wasm_split"
     static let hashLength = 32
 

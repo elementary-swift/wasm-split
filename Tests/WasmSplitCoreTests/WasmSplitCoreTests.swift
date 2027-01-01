@@ -139,7 +139,7 @@ private func fixture() throws -> [UInt8] {
         #expect(
             files.map(\.name) == [
                 "App.wasm", "App.Report.wasm", "App.profile.wasm", "App.settings.wasm",
-                "wasm-split.js", "wasm-split-manifest.js", "wasm-split.d.ts",
+                Manifest.path,
             ]
         )
     }
@@ -220,7 +220,7 @@ private func fixture() throws -> [UInt8] {
         #expect(
             files.map(\.name) == [
                 "App.wasm", "App.Report.wasm", "App.profile.wasm", "App.settings.wasm", "App.chunk0.wasm", "App.chunk1.wasm",
-                "wasm-split.js", "wasm-split-manifest.js", "wasm-split.d.ts",
+                Manifest.path,
             ]
         )
         // Every emitted wasm must parse back; main keeps all function indices.
@@ -272,40 +272,33 @@ struct EndToEndTests {
         var exportedTable: [Int32]
         var settings: [Value]
         var profileAfterFailedFetch: Value
+        var concurrentLoads: [Int]
         var profile: [Value]
         var report: [Value]
         var reportFactory: [Value]
-        var loaded: [Bool]
         var fetched: [String]
-        var prefetchRefetchesAfterFailure: Int
+        var failedPrefetchReads: [Int]
+        var loadsInheritedName: Int
         var reportFiles: [String]
     }
 
-    /// A stand-in for PackageToJS's instantiate.js: just the two hooks the split loader needs.
-    private static let packageToJSInstantiate = """
-        export const MODULE_PATH = "App.wasm";
-        export async function instantiate(options) {
-          const imports = { wasi_snapshot_preview1: new Proxy({}, { get: () => () => 0 }) };
-          options.addToCoreImports?.(imports, {});
-          const { instance } = await WebAssembly.instantiate(options.module, imports);
-          return { instance: options.instrumentInstance?.(instance, {}) ?? instance };
-        }
-        """
-
-    private func run(_ files: [OutputFile], package: Bool = false) throws -> Result {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "wasm-split-e2e-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+    /// Runs the harness on `files`, laid out like PackageToJS's output: the loader is WasmSplit's, with its own
+    /// (unsplit) manifest unless `files` replaces it.
+    private func run(_ files: [OutputFile]) throws -> Result {
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory.appending(path: "wasm-split-e2e-\(UUID().uuidString)")
+        let loader = directory.appending(path: Manifest.path).deletingLastPathComponent()
+        try fileManager.createDirectory(at: loader.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: directory) }
+        let package = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        try fileManager.copyItem(at: package.appending(path: "Sources/WasmSplit/JavaScript"), to: loader)
+        try Data(#"{ "type": "module" }"#.utf8).write(to: directory.appending(path: "package.json"))
         for file in files { try Data(file.bytes).write(to: directory.appending(path: file.name)) }
-        if package {
-            try Data(Self.packageToJSInstantiate.utf8).write(to: directory.appending(path: "instantiate.js"))
-            try PackageToJSOutput.wrapInstantiate(in: directory)
-        }
 
         let harness = try #require(Bundle.module.url(forResource: "e2e", withExtension: "mjs", subdirectory: "Fixtures"))
         let process = Process()
         process.executableURL = URL(filePath: nodeExecutable!)
-        process.arguments = [harness.path, directory.path, "App.wasm", package ? "package" : "loader"]
+        process.arguments = [harness.path, directory.path]
         let output = Pipe()
         process.standardOutput = output
         try process.run()
@@ -327,7 +320,7 @@ struct EndToEndTests {
     ])
     func splitBuildBehavesLikeUnsplitBuild(options: SplitOptions, expectedFetches: [String]) throws {
         let bytes = try fixture()
-        let unsplit = try run(Splitter.unsplit(wasm: bytes, mainFileName: "App.wasm"))
+        let unsplit = try run([OutputFile(name: "App.wasm", bytes: bytes)])
         let split = try run(Splitter(wasm: bytes, options: options).split(mainFileName: "App.wasm"))
 
         #expect(unsplit.fetched.isEmpty)
@@ -338,8 +331,9 @@ struct EndToEndTests {
         #expect(split.profile == unsplit.profile)
         #expect(split.report == unsplit.report && !split.report.contains(.failed))
         #expect(split.reportFactory == unsplit.reportFactory && split.reportFactory.first == .number(-1))
-        #expect(split.loaded == [true, true, true])
-        #expect(split.prefetchRefetchesAfterFailure == 0)
+        #expect(unsplit.concurrentLoads == [1, 1] && split.concurrentLoads == [1, 1])
+        #expect(unsplit.failedPrefetchReads == [0, 0] && split.failedPrefetchReads == [split.reportFiles.count, 0])
+        #expect(unsplit.loadsInheritedName == 1)
         #expect(unsplit.reportFiles.isEmpty && split.reportFiles.last == "App.Report.wasm")
         if options.copyLimit == 0 { #expect(split.reportFiles == ["App.chunk0.wasm", "App.chunk1.wasm", "App.Report.wasm"]) }
         // A failed fetch surfaces as WasmSplitLoadError in Swift; the next load retries.
@@ -350,31 +344,54 @@ struct EndToEndTests {
     }
 }
 
-extension EndToEndTests {
-    /// Through PackageToJS's instantiate() as wrapped by `wasm-split package`, with the default (file) fetch.
-    @Test func wrappedInstantiateLoadsSplitModules() throws {
-        let bytes = try fixture()
-        let unsplit = try run(Splitter.unsplit(wasm: bytes, mainFileName: "App.wasm"), package: true)
-        let split = try run(Splitter(wasm: bytes).split(mainFileName: "App.wasm"), package: true)
-        #expect(!unsplit.settings.contains(.failed) && !unsplit.report.contains(.failed))
-        #expect(split.main == unsplit.main && split.settings == unsplit.settings)
-        #expect(split.profile == unsplit.profile && split.profileAfterFailedFetch == unsplit.profileAfterFailedFetch)
-        #expect(split.report == unsplit.report && split.reportFactory == unsplit.reportFactory)
-        #expect(split.loaded == [true, true, true])
-        #expect(split.prefetchRefetchesAfterFailure == 0)
-    }
-}
+@Suite struct PackageTests {
+    @Test func writesManifest() {
+        let manifest = Manifest.source(
+            files: ["App.A.wasm", "App.chunk0.wasm"],
+            modules: [("A", [1, 0]), ("InMain", [])]
+        )
+        #expect(
+            manifest == """
+                // Generated by wasm-split. Do not edit.
+                const file0 = new URL("../../../App.A.wasm", import.meta.url);
+                const file1 = new URL("../../../App.chunk0.wasm", import.meta.url);
 
-@Suite struct UnsplitTests {
-    @Test func writesUnsplitMainWithoutLinkerSections() throws {
-        let bytes = try fixture()
-        let files = try Splitter.unsplit(wasm: bytes, mainFileName: "App.wasm")
-        #expect(files.map(\.name) == ["App.wasm", "wasm-split.js", "wasm-split-manifest.js", "wasm-split.d.ts"])
-        let original = try WasmModule(bytes: bytes)
-        let main = try WasmModule(bytes: files[0].bytes)
-        let (originalFunctions, mainFunctions, mainHasRelocations) = (original.functionCount, main.functionCount, main.hasRelocations)
-        #expect(!mainHasRelocations)
-        #expect(mainFunctions == originalFunctions)
+                /** The files each split module loads, in order. */
+                export default {
+                  "A": [file1, file0],
+                  "InMain": [],
+                };
+
+                """
+        )
+    }
+
+    @Test func escapesManifestStrings() {
+        #expect(Manifest.literal("a\"\\\n\u{2028}é") == #""a\"\\\u000a\u2028é""#)
+    }
+
+    /// JavaScriptKit before 0.67 ignores `instantiateHooks`, so its packages have no loader.
+    @Test func requiresTheLoader() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "wasm-split-package-\(UUID().uuidString)")
+        let manifest = directory.appending(path: Manifest.path)
+        try FileManager.default.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(throws: WasmSplitError.self) { try PackageToJSOutput.checkLoader(in: directory) }
+        try Data("export default {};".utf8).write(to: manifest)
+        try PackageToJSOutput.checkLoader(in: directory)
+    }
+
+    /// As when the app depends on WasmSplit by URL: SwiftPM makes checked-out files read-only, and copies stay so.
+    @Test func replacesReadOnlyManifest() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "wasm-split-package-\(UUID().uuidString)")
+        let manifest = directory.appending(path: Manifest.path)
+        try FileManager.default.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data("export default {};".utf8).write(to: manifest)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: manifest.path)
+        try PackageToJSOutput.replace([OutputFile(name: Manifest.path, bytes: Array("split".utf8))], in: directory)
+        #expect(try String(contentsOf: manifest, encoding: .utf8) == "split")
+        #expect(FileManager.default.isWritableFile(atPath: manifest.path))
     }
 }
 

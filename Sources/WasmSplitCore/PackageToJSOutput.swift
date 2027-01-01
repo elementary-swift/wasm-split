@@ -1,6 +1,6 @@
 public import Foundation
 
-/// A JavaScriptKit PackageToJS output directory, adapted so its usual `init()` loads split modules on demand.
+/// A JavaScriptKit PackageToJS output directory of an app that uses `WasmSplit`.
 public enum PackageToJSOutput {
     /// The package's main wasm: package.json's "./wasm" export, else its only .wasm file.
     public static func mainWasm(in directory: URL) throws(WasmSplitError) -> String {
@@ -18,25 +18,22 @@ public enum PackageToJSOutput {
         return wasm[0]
     }
 
-    /// Renames `instantiate.js` to `instantiate.unsplit.js` and puts a wrapper that adds the loader's hooks in its
-    /// place. Every `init()` variant goes through `instantiate()`. Expects a fresh copy of PackageToJS's output.
-    /// TODO: unnecessary once PackageToJS lets a package contribute instantiate hooks (see "Future integrations" in the README).
-    public static func wrapInstantiate(in directory: URL) throws(WasmSplitError) {
-        let fileManager = FileManager.default
-        let original = directory.appending(path: LoaderEmitter.instantiateFileName)
-        let renamed = directory.appending(path: LoaderEmitter.unsplitInstantiateFileName)
-        guard fileManager.fileExists(atPath: original.path) else {
-            throw WasmSplitError("\(directory.path) has no instantiate.js: expected a PackageToJS package")
+    /// Checks that PackageToJS added `WasmSplit`'s loader, which it does through instantiate hooks.
+    public static func checkLoader(in directory: URL) throws(WasmSplitError) {
+        guard FileManager.default.fileExists(atPath: directory.appending(path: Manifest.path).path) else {
+            throw WasmSplitError(
+                "\(directory.path) has no wasm-split loader: the app must depend on WasmSplit and be built with JavaScriptKit 0.67 or later"
+            )
         }
-        do {
-            try fileManager.moveItem(at: original, to: renamed)
-            let types = directory.appending(path: "instantiate.d.ts")
-            if fileManager.fileExists(atPath: types.path) {
-                try fileManager.copyItem(at: types, to: directory.appending(path: "instantiate.unsplit.d.ts"))
-            }
-            try Data(LoaderEmitter.instantiateWrapper().utf8).write(to: original)
-        } catch {
-            throw WasmSplitError("could not wrap instantiate.js: \(error)")
+    }
+
+    /// Writes `files` into the package, replacing the ones it has. Those are removed first rather than written to:
+    /// SwiftPM makes the files of checked-out dependencies read-only, and their copies (the loader's manifest) still are.
+    public static func replace(_ files: [OutputFile], in directory: URL) throws {
+        for file in files {
+            let url = directory.appending(path: file.name)
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try Data(file.bytes).write(to: url)
         }
     }
 }

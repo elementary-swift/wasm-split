@@ -1,7 +1,8 @@
 import BitCollections
 
-/// An output file of a split or unsplit run.
+/// An output file of a split.
 public struct OutputFile: Sendable {
+    /// Its path in the package.
     public let name: String
     public let bytes: [UInt8]
 }
@@ -37,61 +38,22 @@ public struct Splitter: ~Copyable {
         self.module = module
     }
 
-    /// Emits the patched main module (named `mainFileName`), one module per split unit, and the loader files.
+    /// Emits the patched main module (named `mainFileName`), one module per split unit, and the loader's manifest.
     public func split(mainFileName: String) throws(WasmSplitError) -> [OutputFile] {
         let emitted = try Emitter.emit(module: module, plan: plan, graph: graph)
         let stem = Self.stem(of: mainFileName)
-        let unitFiles: [String?] = plan.units.indices.map { $0 == 0 ? nil : "\(stem).\(plan.units[$0].fileStem).wasm" }
+        // Indexed like `plan.units`.
+        let names = plan.units.indices.map { $0 == 0 ? mainFileName : "\(stem).\(plan.units[$0].fileStem).wasm" }
 
         var files = [OutputFile(name: mainFileName, bytes: emitted.main)]
         for index in plan.units.indices.dropFirst() {
-            files.append(OutputFile(name: unitFiles[index]!, bytes: emitted.units[index]))
+            files.append(OutputFile(name: names[index], bytes: emitted.units[index]))
         }
-
-        let modules = plan.moduleLoadOrder.sorted { $0.key < $1.key }
-        let forwards = zip(plan.splitPoints, plan.splitPointUnits).map { point, unit in
-            LoaderEmitter.Forward(moduleName: point.moduleName, hash: point.hash, unit: unit)
-        }
-        files += try Self.loaderFiles(
-            units: unitFiles,
-            modules: modules.map { ($0.key, $0.value) },
-            forwards: forwards
-        )
+        // Main isn't in any load order, so manifest indices are one lower.
+        let modules = plan.moduleLoadOrder.sorted { $0.key < $1.key }.map { (name: $0.key, loadOrder: $0.value.map { $0 - 1 }) }
+        let manifest = Manifest.source(files: Array(names.dropFirst()), modules: modules)
+        files.append(OutputFile(name: Manifest.path, bytes: Array(manifest.utf8)))
         return files
-    }
-
-    /// The module unsplit (without its linker sections) and its loader files: forwarders call main's own exports
-    /// and `load` resolves immediately. For debug builds: the JavaScript is the same with and without splitting.
-    public static func unsplit(wasm bytes: [UInt8], mainFileName: String) throws(WasmSplitError) -> [OutputFile] {
-        let module = try WasmModule(bytes: bytes)
-        let points = try SplitMarker.find(in: module)
-        let names = Array(Set(points.map(\.moduleName))).sorted()
-        return [OutputFile(name: mainFileName, bytes: Emitter.withoutLinkerSections(module))]
-            + (try loaderFiles(
-                units: [nil],
-                modules: names.map { ($0, []) },
-                forwards: points.map {
-                    LoaderEmitter.Forward(moduleName: $0.moduleName, hash: $0.hash, unit: 0)
-                }
-            ))
-    }
-
-    private static func loaderFiles(
-        units: [String?],
-        modules: [(name: String, loadOrder: [Int])],
-        forwards: [LoaderEmitter.Forward]
-    ) throws(WasmSplitError) -> [OutputFile] {
-        [
-            OutputFile(name: LoaderEmitter.loaderFileName, bytes: try LoaderEmitter.loader()),
-            OutputFile(
-                name: LoaderEmitter.manifestModuleFileName,
-                bytes: Array(LoaderEmitter.manifestModule(units: units, modules: modules, forwards: forwards).utf8)
-            ),
-            OutputFile(
-                name: LoaderEmitter.typesFileName,
-                bytes: Array(LoaderEmitter.typeScript(moduleNames: modules.map(\.name)).utf8)
-            ),
-        ]
     }
 
     private static func stem(of fileName: String) -> String {

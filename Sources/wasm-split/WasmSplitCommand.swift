@@ -2,15 +2,6 @@ import ArgumentParser
 import Foundation
 import WasmSplitCore
 
-@main
-struct WasmSplitCommand: ParsableCommand {
-    static let configuration = CommandConfiguration(
-        commandName: "wasm-split",
-        abstract: "Split a linked Swift wasm module at its @WasmSplit boundaries.",
-        subcommands: [Package.self, Split.self]
-    )
-}
-
 struct PlacementOptions: ParsableArguments {
     @Option(
         help: ArgumentHelp(
@@ -50,19 +41,20 @@ struct PlacementOptions: ParsableArguments {
 }
 
 /// Splits a JavaScriptKit PackageToJS package into a drop-in copy whose `init()` loads split modules on demand.
-struct Package: ParsableCommand {
+@main
+struct WasmSplitCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Turn a PackageToJS package into a split one (what `swift package wasm-split` runs).",
+        commandName: "wasm-split",
+        abstract: "Split the wasm of a PackageToJS package at its @WasmSplit boundaries.",
         discussion: """
-            Copies the package, splits its wasm, runs wasm-opt on every .wasm, adds the loader, and wraps \
-            instantiate.js so the package's usual init() loads split modules on demand. Build the input with \
-            `swift package js --no-optimize` and link with `-Xlinker --emit-relocs`.
+            Copies the package, splits its wasm, runs wasm-opt on every .wasm, and lists the files for the loader, which \
+            PackageToJS already added. Build the input with `swift package js --no-optimize` and link with \
+            `-Xlinker --emit-relocs`.
             """
     )
 
     @Argument(help: "The PackageToJS output directory, e.g. .build/plugins/PackageToJS/outputs/Package.") var input: String
     @Argument(help: "Where to write the split package (replaced).") var output: String
-    @Flag(help: "Don't split: same JavaScript, one wasm file. Needs no relocations; for debug builds.") var noSplit = false
     @Flag(help: "Don't run wasm-opt on the outputs.") var noOptimize = false
     @OptionGroup var placement: PlacementOptions
 
@@ -80,25 +72,19 @@ struct Package: ParsableCommand {
             throw ValidationError("the output directory (replaced) must not be, contain or be inside the input")
         }
         let mainFileName = try PackageToJSOutput.mainWasm(in: source)
+        try PackageToJSOutput.checkLoader(in: source)
+        let files = try placement.split([UInt8](try Data(contentsOf: source.appending(path: mainFileName))), mainFileName: mainFileName)
         if fileManager.fileExists(atPath: destination.path) { try fileManager.removeItem(at: destination) }
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try fileManager.copyItem(at: source, to: destination)
 
-        let bytes = [UInt8](try Data(contentsOf: source.appending(path: mainFileName)))
-        let files =
-            noSplit
-            ? try Splitter.unsplit(wasm: bytes, mainFileName: mainFileName)
-            : try placement.split(bytes, mainFileName: mainFileName)
-        for file in files { try Data(file.bytes).write(to: destination.appending(path: file.name)) }
-        try PackageToJSOutput.wrapInstantiate(in: destination)
+        try PackageToJSOutput.replace(files, in: destination)
 
         let wasmFiles = files.map(\.name).filter { $0.hasSuffix(".wasm") }
         if !noOptimize { try Self.optimize(wasmFiles.map { destination.appending(path: $0) }) }
-        if placement.verbose || !noSplit {
-            for name in wasmFiles {
-                let size = (try? fileManager.attributesOfItem(atPath: destination.appending(path: name).path)[.size] as? Int) ?? 0
-                print("  \(name): \(size) bytes")
-            }
+        for name in wasmFiles {
+            let size = (try? fileManager.attributesOfItem(atPath: destination.appending(path: name).path)[.size] as? Int) ?? 0
+            print("  \(name): \(size) bytes")
         }
         print("wrote \(destination.path)")
     }
@@ -119,34 +105,6 @@ struct Package: ParsableCommand {
         }
         if let failed = zip(files, processes).first(where: { $0.1.terminationStatus != 0 }) {
             throw ValidationError("wasm-opt failed on \(failed.0.lastPathComponent)")
-        }
-    }
-}
-
-struct Split: ParsableCommand {
-    static let configuration = CommandConfiguration(
-        abstract: "Write the main module, one module per split unit, and the loader files.",
-        discussion: "The input must be linked with `-Xlinker --emit-relocs`. Run wasm-opt on the outputs afterwards."
-    )
-
-    @Argument(help: "The linked module.") var input: String
-    @Argument(help: "Where to write the outputs.") var outputDirectory: String
-    @Option(help: "Name of the main module output (default: the input's file name).") var mainName: String?
-    @Flag(help: "Don't split: the module without its linker sections, plus the same loader files.") var noSplit = false
-    @OptionGroup var placement: PlacementOptions
-
-    func run() throws {
-        let mainFileName = mainName ?? URL(filePath: input).lastPathComponent
-        let bytes = [UInt8](try Data(contentsOf: URL(filePath: input)))
-        let files =
-            noSplit
-            ? try Splitter.unsplit(wasm: bytes, mainFileName: mainFileName)
-            : try placement.split(bytes, mainFileName: mainFileName)
-        let directory = URL(filePath: outputDirectory, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for file in files {
-            try Data(file.bytes).write(to: directory.appending(path: file.name))
-            if placement.verbose { print("wrote \(file.name) (\(file.bytes.count) bytes)") }
         }
     }
 }

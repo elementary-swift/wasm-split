@@ -32,7 +32,7 @@ try await page.make()                                 // load if needed, then ma
 $SettingsPage.prefetch()                              // download + compile only, e.g. on hover
 ```
 
-Build with PackageToJS as usual, then split:
+Build with JavaScriptKit's PackageToJS as usual, then split:
 
 ```sh
 swift package --swift-sdk $SDK js -c release --no-optimize   # wasm-opt would drop the relocations the splitter needs
@@ -40,7 +40,7 @@ swift package wasm-split    # → .build/plugins/WasmSplitPlugin/outputs/Package
 ```
 
 The output is a drop-in for PackageToJS's: the page loads the app with the same `init()`, and split modules are fetched
-on their own.
+on their own. Without the second step the app runs too, unsplit, e.g. in debug builds.
 
 ## Demo
 
@@ -48,10 +48,10 @@ on their own.
 
 | gzip, after `wasm-opt` | |
 | --- | --- |
-| unsplit `App.wasm` | 528 KB at startup |
-| split `App.wasm` | 175 KB at startup |
+| unsplit `App.wasm` | 516 KB at startup |
+| split `App.wasm` | 169 KB at startup |
 | home page | 15 KB at startup on `/` |
-| other pages | 107–184 KB on first visit, 2 files in parallel |
+| other pages | 106–179 KB on first visit, 2 files in parallel |
 
 ```sh
 cd Examples/LazyDemo && npm install && npm run build && npm run preview
@@ -68,8 +68,9 @@ cd Examples/LazyDemo && npm install && npm run build && npm run preview
 )
 ```
 
-`swift package wasm-split` copies PackageToJS's output, splits `App.wasm`, runs `wasm-opt -Os` on every file, and wraps
-`instantiate.js` with the loader. `--no-split` writes the same JS for an unsplit build (no relocations needed).
+Needs JavaScriptKit 0.67 or later: its PackageToJS adds the loader that comes with `WasmSplit`. `swift package wasm-split`
+copies the package, splits `App.wasm` and runs `wasm-opt -Os` on every file. Leave out `--emit-relocs` if you ship an
+unsplit build: `wasm-opt` keeps the relocation sections.
 
 ## API
 
@@ -140,32 +141,24 @@ case .analytics: LazyPage($AnalyticsPage(orderCount: 8_000, seed: 2026))
    `unreachable`, moved data becomes zeros; main exports its table, memory and globals.
 4. Split modules import all of that from main. Their element segments refill the original table slots and their data
    segments write the moved data back to its addresses, so pointers in main stay valid once loaded.
-5. `wasm-split.js` forwards the split-point imports to the loaded module. A module's files download and compile in
-   parallel, then instantiate in order.
+5. The loader, [`hooks.js`](Sources/WasmSplit/JavaScript/hooks.js), is a PackageToJS instantiate hook of the `WasmSplit`
+   target. It forwards the split-point imports to the loaded module, or to main in an unsplit build. A module's files
+   download and compile in parallel, then instantiate in order. The splitter lists them in the loader's `manifest.js`.
 
 **Shared code** (reached by `k` of `n` modules) and its data are placed by size:
 1. into main if ≤ 2% of main × `k/n` and all its callees are in main (`--main-share`);
 2. else copied into each user if `size × (k − 1)` ≤ 64 KB (`--copy-limit`): first visits don't grow;
 3. else its own file, downloaded alongside its users and instantiated before them.
 
-## CLI and loader
+## CLI
 
 ```sh
-wasm-split package <PackageToJS output> <dir> [--no-split] [--no-optimize]   # what the plugin runs
-wasm-split split App.wasm out/ [--verbose] [--explain fn] [--main-share 2%] [--copy-limit 64K] [--no-split]
+swift package wasm-split [--input <PackageToJS output>] [--output <dir>] [--no-optimize] \
+  [--verbose] [--explain fn] [--main-share 2%] [--copy-limit 64K]
 ```
 
-`split` writes `App.wasm`, `App.<module>.wasm`, `App.chunk<N>.wasm`, `wasm-split.js`, its manifest and types. Run `wasm-opt`
-after splitting, never before (it drops the relocations). Without PackageToJS:
-
-```js
-import { split } from "./wasm-split.js";
-// instantiate({ ...setup, addToCoreImports: split.addToCoreImports, instrumentInstance: split.instrumentInstance })
-await split.load("SettingsPage");
-split.prefetch("SettingsPage");
-split.files("SettingsPage");          // load order, e.g. for preload hints
-split.configure({ fetchModule });     // e.g. to log downloads; before the first load
-```
+It writes `App.wasm`, `App.<module>.wasm` and `App.chunk<N>.wasm`. Run `wasm-opt` after splitting, never before (the
+relocations would no longer match).
 
 ## Limitations
 
@@ -177,55 +170,6 @@ split.configure({ fetchModule });     // e.g. to log downloads; before the first
   `memory.init`, `table.init` or exception tags.
 
 ## Future integrations
-
-**JavaScriptKit / PackageToJS:** target-contributed instantiate hooks (below). The loader ships with the `WasmSplit`
-target, so nothing wraps `instantiate.js`, and unsplit builds run without the tool. The pipeline stays
-`swift package js --no-optimize` + `swift package wasm-split`; the tool only writes `.wasm` files and the manifest.
-
-<details>
-<summary>Target-contributed instantiate hooks</summary>
-
-A target names one JS module with PackageToJS's existing `instantiate()` hooks in its `bridge-js.config.json`:
-
-```json
-{ "instantiateHooks": "JavaScript/hooks.js" }
-```
-
-```js
-// Sources/WasmSplit/JavaScript/hooks.js
-export function addToCoreImports(imports, context) { … }
-export function instrumentInstance(instance, context) { … }
-```
-
-PackageToJS collects these from the product's dependency closure (as it does for BridgeJS skeletons), copies them
-into the output, and calls them in `_instantiate` before the caller's own hooks:
-
-```js
-import * as hooks0 from "./bridge-js-modules/WasmSplit/JavaScript/hooks.js";
-const targetHooks = [hooks0];
-// …
-for (const h of targetHooks) h.addToCoreImports?.(importObject, importsContext);
-options.addToCoreImports?.(importObject, importsContext);
-// … instantiate …
-for (const h of targetHooks) instance = h.instrumentInstance?.(instance, { _swift: swift }) ?? instance;
-instance = options.instrumentInstance?.(instance, { _swift: swift }) ?? instance;
-```
-
-Same hook types and contexts as `InstantiateOptions`; `instantiateForThread` gets them too.
-
-For wasm-split:
-- `wasm-split.js` is `WasmSplit`'s hooks module, next to a stub `wasm-split-manifest.js` (`export default null`).
-- `__wasm_split` is a `Proxy` that makes forwarders on demand, so no import list is needed up front.
-- Stub manifest: the build is unsplit, every import forwards to main, `load` resolves at once. Plain
-  `swift package js` builds and tests run as they are.
-- Split build: the tool writes the `.wasm` files and overwrites the stub with the real manifest, whose
-  `new URL("../…/App.X.wasm", import.meta.url)` literals let bundlers find the split files.
-
-**Alternative considered:** the manifest as a custom section in main, read via `WebAssembly.Module.customSections`.
-Bundlers only find assets through `new URL(…, import.meta.url)` literals in JS, so the file names must be in JS
-anyway; a section would duplicate them.
-
-</details>
 
 **ElementaryUI:** an async-content view (placeholder, content, failure with retry) in core, replacing the demo's
 `LazyPage`.
