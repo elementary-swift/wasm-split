@@ -6,7 +6,7 @@ import PackagePlugin
 /// Reads `.build/plugins/PackageToJS/outputs/Package` and writes `.build/plugins/WasmSplitPlugin/outputs/Package`,
 /// the plugin's own work directory, which the plugin sandbox lets it write without extra permissions. `--input` and
 /// `--output` override them; an output elsewhere needs `swift package --allow-writing-to-package-directory wasm-split`.
-/// Everything else is passed to `wasm-split package`; see `wasm-split package --help`.
+/// Everything else is passed to `wasm-split`; see `wasm-split --help`.
 @main
 struct WasmSplitPlugin: CommandPlugin {
     func performCommand(context: PluginContext, arguments: [String]) async throws {
@@ -50,7 +50,7 @@ struct WasmSplitPlugin: CommandPlugin {
         let tool = try context.tool(named: "wasm-split")
         let process = Process()
         process.executableURL = tool.url
-        process.arguments = ["package", input.path, output.path] + extractor.remainingArguments
+        process.arguments = [input.path, output.path] + extractor.remainingArguments
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {

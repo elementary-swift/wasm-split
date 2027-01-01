@@ -2,17 +2,19 @@
 // The app needs a DOM, so this checks the build instead of running it:
 //   - every split file is in dist/assets (hashed) and validates,
 //   - each page's load order (from the manifest) provides every import its files need,
-//   - split main is less than half of the unsplit module (`swift package wasm-split --no-split` of the same build).
+//   - split main is less than half of the unsplit module (wasm-opt on PackageToJS's output).
 // It prints what each page costs to download (raw and gzip).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 // Where vite-plugin-swift-wasm puts PackageToJS's output, and vite-plugin-wasm-split.js its split copy.
 const packageToJS = ".build/plugins/PackageToJS/outputs/vite-plugin-swift-wasm/App/release";
 const splitPackage = ".build/plugins/WasmSplitPlugin/outputs/vite-plugin-swift-wasm/App/release";
-const unsplitPackage = ".build/plugins/WasmSplitPlugin/outputs/test-nosplit";
+const unsplitWasm = ".build/unsplit.wasm";
 
 const here = (path) => new URL(path, import.meta.url);
 const load = async (path) => new Uint8Array(await readFile(here(path)));
@@ -22,10 +24,11 @@ const compile = async (path) => {
   return { bytes, module: await WebAssembly.compile(bytes) };
 };
 
-const { default: manifest } = await import(`./${splitPackage}/wasm-split-manifest.js`);
+const { default: manifest } = await import(`./${splitPackage}/bridge-js-modules/WasmSplit/JavaScript/manifest.js`);
 const assets = await readdir(here("dist/assets"));
-for (const unit of manifest.units) {
-  const file = unit?.file ?? "App.wasm";
+/** Each module's files, in load order. */
+const filesOf = (name) => manifest[name].map((url) => path.basename(fileURLToPath(url)));
+for (const file of new Set(["App.wasm", ...Object.keys(manifest).flatMap(filesOf)])) {
   const [name] = file.split(/\.wasm$/);
   const asset = assets.find((a) => a.startsWith(`${name}-`) && a.endsWith(".wasm"));
   assert.ok(asset, `${file} is in dist/assets`);
@@ -33,14 +36,11 @@ for (const unit of manifest.units) {
   await compile(`dist/assets/${asset}`);
 }
 
-const filesOf = (name) => manifest.modules[name].map((index) => manifest.units[index].file);
 const main = await compile(`${splitPackage}/App.wasm`);
-const PREFIX = manifest.exportPrefix;
-const exported = (module) =>
-  WebAssembly.Module.exports(module).filter((e) => e.name.startsWith(PREFIX)).map((e) => e.name.slice(PREFIX.length));
+const exported = (module) => WebAssembly.Module.exports(module).map((e) => e.name);
 
 const pages = [];
-for (const name of Object.keys(manifest.modules)) {
+for (const name of Object.keys(manifest)) {
   const files = filesOf(name);
   // Instantiation order: everything a unit imports from "__ws" must come from main or an earlier unit.
   const provided = new Set(exported(main.module));
@@ -48,7 +48,7 @@ for (const name of Object.keys(manifest.modules)) {
   for (const file of files) {
     const unit = await compile(`${splitPackage}/${file}`);
     for (const { module, name: item } of WebAssembly.Module.imports(unit.module)) {
-      assert.equal(module, manifest.importModule, `${file} imports only from main and chunks`);
+      assert.equal(module, "__ws", `${file} imports only from main and chunks`);
       assert.ok(provided.has(item), `${file} needs ${item}, which nothing before it in ${name}'s load order exports`);
     }
     for (const item of exported(unit.module)) provided.add(item);
@@ -59,11 +59,28 @@ for (const name of Object.keys(manifest.modules)) {
 }
 assert.deepEqual(pages.map((p) => p.name).sort(), ["AnalyticsPage", "BoardPage", "GuidePage", "HomePage", "SpreadsheetPage"]);
 
-execFileSync("swift", ["package", "wasm-split", "--no-split", "--input", packageToJS, "--output", unsplitPackage], {
-  cwd: here("."),
-  stdio: "ignore",
-});
-const unsplit = (await compile(`${unsplitPackage}/App.wasm`)).bytes;
+/** Drops the linker's sections (symbols and relocations), which wasm-opt would keep. */
+function withoutLinkerSections(bytes) {
+  const parts = [bytes.subarray(0, 8)];
+  for (let start = 8; start < bytes.length; ) {
+    let position = start + 1;
+    const readSize = () => {
+      let value = 0, shift = 0, byte;
+      do { byte = bytes[position++]; value += (byte & 0x7f) * 2 ** shift; shift += 7; } while (byte & 0x80);
+      return value;
+    };
+    const size = readSize();
+    const end = position + size;
+    const nameLength = bytes[start] === 0 ? readSize() : 0;
+    const name = new TextDecoder().decode(bytes.subarray(position, position + nameLength));
+    if (name !== "linking" && !name.startsWith("reloc.")) parts.push(bytes.subarray(start, end));
+    start = end;
+  }
+  return Buffer.concat(parts);
+}
+await writeFile(here(unsplitWasm), withoutLinkerSections(await load(`${packageToJS}/App.wasm`)));
+execFileSync("wasm-opt", ["-Os", "--strip-dwarf", "--strip-producers", unsplitWasm, "-o", unsplitWasm], { cwd: here(".") });
+const unsplit = (await compile(unsplitWasm)).bytes;
 const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`.padStart(8);
 const row = (label, raw, gzip, note = "") => console.log(`  ${label.padEnd(22)}${kb(raw)}${kb(gzip)}  ${note}`);
 console.log(`${"".padEnd(24)}     raw    gzip`);

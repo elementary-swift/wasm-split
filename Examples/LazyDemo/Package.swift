@@ -6,8 +6,8 @@ let package = Package(
     platforms: [.macOS(.v26)],
     dependencies: [
         .package(name: "wasm-split", path: "../.."),
-        .package(url: "https://github.com/elementary-swift/elementary-ui", .upToNextMinor(from: "0.10.0"), traits: ["ExperimentalRouter"]),
-        .package(url: "https://github.com/swiftwasm/JavaScriptKit", .upToNextMinor(from: "0.65.0")),
+        .package(url: "https://github.com/elementary-swift/elementary-ui", branch: "main", traits: ["ExperimentalRouter"]),
+        .package(url: "https://github.com/swiftwasm/JavaScriptKit", .upToNextMinor(from: "0.67.0")),
     ],
     targets: [
         .executableTarget(

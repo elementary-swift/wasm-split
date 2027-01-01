@@ -17,7 +17,7 @@ struct WasmSplitPlugin: CompilerPlugin {
 ///     function (or `T(…)`, or `E(T(…))`, for the initializer `selector`) and stores the result, or for an `async`
 ///     or `throws` declaration a thunk that does. Only the export references the declaration, so the splitter moves
 ///     both (and everything only they reach) into the split module.
-///   - `_wasmSplitImport_f`: imported as `__wasm_split_00f00_import_<hash>`. `wasm-split.js` forwards it to the split
+///   - `_wasmSplitImport_f`: imported as `__wasm_split_00f00_import_<hash>`. The loader forwards it to the split
 ///     module's export once that is loaded.
 ///   - `struct $f`: `module`; per entry a static `call(…)` (loads first) and `callIfAvailable(…)` with the declaration's
 ///     signature, through a private helper that calls the import (on non-wasm platforms, the declaration directly).

@@ -28,6 +28,8 @@ let package = Package(
         .target(
             name: "WasmSplit",
             dependencies: ["WasmSplitMacros"],
+            // The loader: PackageToJS adds it to the app's package (see `instantiateHooks` in bridge-js.config.json).
+            exclude: ["JavaScript", "bridge-js.config.json"],
             swiftSettings: [.enableExperimentalFeature("Extern")]
         ),
         .macro(
@@ -47,7 +49,6 @@ let package = Package(
                 .product(name: "BitCollections", package: "swift-collections"),
                 .product(name: "DequeModule", package: "swift-collections"),
             ],
-            resources: [.copy("Resources/wasm-split.js")],
             swiftSettings: modernSwift
         ),
         .executableTarget(
@@ -55,7 +56,7 @@ let package = Package(
             dependencies: ["WasmSplitCore", .product(name: "ArgumentParser", package: "swift-argument-parser")],
             swiftSettings: modernSwift
         ),
-        // `swift package wasm-split`: runs `wasm-split package` on PackageToJS's output.
+        // `swift package wasm-split`: runs `wasm-split` on PackageToJS's output.
         .plugin(
             name: "WasmSplitPlugin",
             capability: .command(
